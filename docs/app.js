@@ -1,0 +1,907 @@
+"use strict";
+/*
+ * Recruitment Scheduler -- page logic.
+ *
+ * All scheduling happens in Python (engine/*.py), run in the browser by
+ * worker.js. This file only handles the page: showing things, reading
+ * uploads, and keeping `state` (which is also the save file) up to date.
+ */
+
+const VERSION = "1";
+const STORE_KEY = "recruit-scheduler-state-v1";
+const TAB_KEY = "recruit-scheduler-tab-v1";
+
+// ------------------------------------------------------------------ engine
+const engine = (() => {
+  const worker = new Worker(`worker.js?v=${VERSION}`);
+  const pending = new Map();
+  let nextId = 1;
+  let resolveReady, rejectReady;
+  const ready = new Promise((res, rej) => { resolveReady = res; rejectReady = rej; });
+  ready.catch(() => {});
+  worker.onmessage = (e) => {
+    const m = e.data;
+    if (m.type === "ready") return resolveReady();
+    if (m.type === "fatal") return rejectReady(new Error(m.error));
+    const p = pending.get(m.id);
+    if (!p) return;
+    pending.delete(m.id);
+    m.ok ? p.resolve(m.value) : p.reject(new Error(m.error));
+  };
+  worker.onerror = (e) => rejectReady(new Error(e.message || "The scheduler couldn't start."));
+  async function call(fn, ...args) {
+    await ready;
+    return new Promise((resolve, reject) => {
+      const id = nextId++;
+      pending.set(id, { resolve, reject });
+      worker.postMessage({ id, fn, args });
+    });
+  }
+  return { call, ready };
+})();
+
+async function py(fn, ...args) {
+  const r = await engine.call(fn, ...args);
+  if (r && r.ok === false) throw new Error(r.error);
+  return r;
+}
+
+// ------------------------------------------------------------------- state
+let DEFAULTS = null;
+let engineState = "loading"; // loading | ready | error
+let engineError = "";
+
+function blankState() {
+  return { version: 1, settings: {}, recruiters: [], preferences: {}, separations: [], rounds: [] };
+}
+
+function loadState() {
+  try {
+    const raw = localStorage.getItem(STORE_KEY);
+    if (raw) return Object.assign(blankState(), JSON.parse(raw));
+  } catch (e) { /* storage blocked or corrupt -- start fresh */ }
+  return blankState();
+}
+
+let state = loadState();
+const ui = {
+  tab: (() => { try { return localStorage.getItem(TAB_KEY) || "recruiters"; } catch (e) { return "recruiters"; } })(),
+  busy: null,
+  summaries: {},
+  sort: { key: "year", dir: 1 },
+  yearFilter: "",
+  flaggedOnly: false,
+  showGrid: {},
+  highlight: null,
+  notes: {},          // per-area messages from uploads: {area: {kind, text, list}}
+};
+
+function save() {
+  try { localStorage.setItem(STORE_KEY, JSON.stringify(state)); } catch (e) { /* ignore */ }
+}
+function setTab(tab) {
+  ui.tab = tab;
+  try { localStorage.setItem(TAB_KEY, tab); } catch (e) { /* ignore */ }
+  render();
+}
+
+const usernames = () => state.recruiters.map((r) => r.username);
+const nameOf = (u) => (state.recruiters.find((r) => r.username === u) || {}).name || u;
+const yearNames = () => (state.settings.years || []).map((y) => y.name);
+
+/** Anything that changes the inputs makes un-finalized schedules out of date. */
+function markStale(onlyIdx = null) {
+  state.rounds.forEach((r, i) => {
+    if (onlyIdx !== null && i !== onlyIdx) return;
+    if (r.result && r.status !== "final") r.stale = true;
+  });
+}
+
+// ------------------------------------------------------------------ helpers
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+function toast(text) {
+  const el = document.getElementById("toast");
+  el.textContent = text;
+  el.classList.add("show");
+  clearTimeout(toast.t);
+  toast.t = setTimeout(() => el.classList.remove("show"), 3200);
+}
+
+function download(filename, data, type) {
+  const blob = data instanceof Blob ? data : new Blob([data], { type });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+}
+
+const today = () => new Date().toISOString().slice(0, 10);
+const csvCell = (v) => (/[",\n]/.test(String(v)) ? `"${String(v).replace(/"/g, '""')}"` : String(v));
+const csv = (rows) => rows.map((r) => r.map(csvCell).join(",")).join("\n") + "\n";
+
+function noteHtml(area) {
+  const n = ui.notes[area];
+  if (!n) return "";
+  const list = n.list && n.list.length
+    ? `<ul>${n.list.slice(0, 12).map((x) => `<li>${esc(x)}</li>`).join("")}${n.list.length > 12 ? `<li>…and ${n.list.length - 12} more</li>` : ""}</ul>` : "";
+  return `<div class="msg ${n.kind}">${esc(n.text)}${list}</div>`;
+}
+
+const PAT = { G: "G", F: "F", N: "N", ".": "dot", x: "x" };
+const PAT_TITLE = { G: "In a bump group", F: "Floater", N: "No-show", ".": "Off (available)", x: "Unavailable" };
+function patternHtml(p) {
+  return `<span class="pattern">${[...p].map((c, i) => `<i class="${PAT[c]}" title="Party ${i + 1}: ${PAT_TITLE[c]}"></i>`).join("")}</span>`;
+}
+
+// ------------------------------------------------------------------ render
+function render() {
+  renderStatus();
+  renderTabs();
+  const panel = document.getElementById("panel");
+  if (ui.tab.startsWith("round:")) {
+    const i = Number(ui.tab.slice(6));
+    if (!state.rounds[i]) { ui.tab = "recruiters"; return render(); }
+    panel.innerHTML = renderRound(i);
+    ensureSummary(i);
+  } else if (ui.tab === "settings") {
+    panel.innerHTML = renderSettings();
+  } else {
+    panel.innerHTML = renderRecruiters();
+  }
+}
+
+function renderStatus() {
+  const el = document.getElementById("engine-status");
+  el.className = "engine-status " + (engineState === "ready" ? "" : engineState);
+  el.textContent = engineState === "ready" ? "Scheduler ready"
+    : engineState === "error" ? "Scheduler failed to load" : "Starting scheduler…";
+  el.title = engineError || (engineState === "loading" ? "The first visit downloads the scheduling engine (about 10 MB). After that it's cached." : "");
+}
+
+function renderTabs() {
+  const t = (id, label, extra = "") =>
+    `<button class="tab ${ui.tab === id ? "active" : ""}" data-action="tab" data-tab="${id}">${label}${extra}</button>`;
+  let html = t("recruiters", `1. Recruiters <span class="muted small">(${state.recruiters.length})</span>`) + t("settings", "2. Settings");
+  state.rounds.forEach((r, i) => {
+    const st = r.stale ? "stale" : r.status || "draft";
+    const label = { draft: "not generated", generated: "draft", final: "final", stale: "out of date" }[st];
+    html += t(`round:${i}`, `${i + 3}. ${esc(r.name || "Round " + (i + 1))}`, ` <span class="pill ${st}">${label}</span>`);
+  });
+  html += `<button class="tab add" data-action="add-round">+ Add round</button>`;
+  document.getElementById("tabs").innerHTML = html;
+}
+
+// ---------- recruiters tab ----------
+function renderRecruiters() {
+  const n = state.recruiters.length;
+  const prefCount = Object.values(state.preferences || {}).reduce((a, v) => a + v.length, 0);
+  const upload = (kind, title, desc, statusText, required) => `
+    <div class="card upload">
+      <h3>${title} ${required ? "" : '<span class="muted small">(optional)</span>'}</h3>
+      <p class="muted small">${desc}</p>
+      <div class="row" style="margin-top:10px">
+        <label class="btn file-btn ${kind !== "recruiters" && !n ? "disabled" : ""}">
+          Upload CSV <input type="file" accept=".csv,text/csv" data-upload="${kind}" hidden ${kind !== "recruiters" && !n ? "disabled" : ""}>
+        </label>
+        <button class="linkbtn small" data-action="template" data-kind="${kind}">Download template</button>
+      </div>
+      <div class="status">${statusText}</div>
+      ${noteHtml(kind)}
+    </div>`;
+
+  const yearOpts = (sel) => yearNames().map((y) => `<option ${y === sel ? "selected" : ""}>${esc(y)}</option>`).join("");
+  const rows = state.recruiters.map((r) => `
+    <tr>
+      <td>${esc(r.username)}</td>
+      <td><input type="text" value="${esc(r.name)}" data-rfield="name" data-u="${esc(r.username)}"></td>
+      <td><select data-rfield="year" data-u="${esc(r.username)}">${yearOpts(r.year)}</select></td>
+      <td><input type="text" value="${esc((state.preferences[r.username] || []).join(", "))}" placeholder="usernames, comma separated" data-rfield="requests" data-u="${esc(r.username)}"></td>
+      <td><button class="linkbtn danger-text small" data-action="del-recruiter" data-u="${esc(r.username)}">Remove</button></td>
+    </tr>`).join("");
+
+  const sepOpts = state.recruiters.map((r) => `<option value="${esc(r.username)}">${esc(r.name)} (${esc(r.username)})</option>`).join("");
+  const seps = (state.separations || []).map((p, i) =>
+    `<span class="pill draft" style="margin:0 6px 6px 0">${esc(nameOf(p[0]))} ↔ ${esc(nameOf(p[1]))}
+      <button class="linkbtn small" data-action="del-sep" data-i="${i}" title="Remove">×</button></span>`).join("");
+
+  return `
+    <div class="intro">
+      <h2>Recruiters</h2>
+      <p class="muted">Start here. Upload your recruiter list, then (optionally) partner requests and people to keep apart. You can fix anything in the table below.</p>
+    </div>
+    ${engineState === "error" ? `<div class="msg err">The scheduler couldn't load: ${esc(engineError)}. Check your internet connection and refresh the page.</div>` : ""}
+    <div class="grid-3">
+      ${upload("recruiters", "Recruiters", "Columns: <b>username</b>, <b>name</b>, <b>year</b>. Year must match a year in Settings.",
+        n ? `<span class="pill final">${n} recruiters loaded</span>` : '<span class="muted">Nothing loaded yet.</span>', true)}
+      ${upload("preferences", "Partner requests", "Columns: <b>username</b>, then any number of requested usernames. Requests make people more likely to share a bump group.",
+        prefCount ? `<span class="pill final">${prefCount} requests loaded</span>` : '<span class="muted">None loaded.</span>', false)}
+      ${upload("separations", "Keep apart", "Each row lists usernames who must never be in the same bump group (e.g. <b>username1</b>, <b>username2</b>).",
+        (state.separations || []).length ? `<span class="pill final">${state.separations.length} pairs loaded</span>` : '<span class="muted">None loaded.</span>', false)}
+    </div>
+
+    <div class="card">
+      <div class="card-head"><h3>Recruiter list</h3><span class="muted small">Changes save automatically.</span></div>
+      ${n ? `<div class="table-wrap"><table>
+        <thead><tr><th>Username</th><th>Name</th><th>Year</th><th>Wants to be with</th><th></th></tr></thead>
+        <tbody>${rows}</tbody></table></div>` : `<div class="empty">Upload a recruiters CSV above, or add people one at a time below.</div>`}
+      <div class="row" style="margin-top:12px">
+        <input type="text" id="new-u" placeholder="username" style="width:130px">
+        <input type="text" id="new-name" placeholder="Full name" style="width:180px">
+        <select id="new-year">${yearOpts("")}</select>
+        <button class="btn ghost" data-action="add-recruiter" ${engineState !== "ready" ? "disabled" : ""}>Add recruiter</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-head"><h3>Keep apart</h3><span class="muted small">These pairs are never put in the same bump group.</span></div>
+      <div>${seps || '<span class="muted small">No pairs yet.</span>'}</div>
+      ${n > 1 ? `<div class="row" style="margin-top:10px">
+        <select id="sep-a">${sepOpts}</select><span>and</span><select id="sep-b">${sepOpts}</select>
+        <button class="btn ghost" data-action="add-sep">Add pair</button></div>` : ""}
+    </div>
+    ${n ? `<div class="row"><button class="btn" data-action="tab" data-tab="settings">Next: check settings →</button></div>` : ""}`;
+}
+
+// ---------- settings tab ----------
+function renderSettings() {
+  if (!DEFAULTS) return `<div class="card empty"><span class="spinner"></span> Loading settings…</div>`;
+  const s = state.settings;
+  const years = s.years.map((y, i) => `
+    <tr>
+      <td><input type="text" value="${esc(y.name)}" data-yfield="name" data-i="${i}"></td>
+      <td><input type="number" step="0.05" min="0" value="${esc(y.weight)}" data-yfield="weight" data-i="${i}"></td>
+      <td><input type="number" step="1" min="0" value="${y.max ?? ""}" placeholder="none" data-yfield="max" data-i="${i}"></td>
+      <td><button class="linkbtn danger-text small" data-action="del-year" data-i="${i}">Remove</button></td>
+    </tr>`).join("");
+  const top = Math.max(...s.years.map((y) => Number(y.weight) || 0), 0.0001);
+  const example = s.years.map((y) => `${esc(y.name)} ${Math.round(((Number(y.weight) || 0) / top) * 10 * 10) / 10}`).join(" · ");
+  const num = (key, min = 0, step = 1) => `<input type="number" min="${min}" step="${step}" value="${esc(s[key])}" data-field="${key}" data-type="number">`;
+  const chk = (key) => `<input type="checkbox" ${s[key] ? "checked" : ""} data-field="${key}" data-type="bool">`;
+
+  return `
+    <div class="intro">
+      <h2>Settings</h2>
+      <p class="muted">These apply to every round. Changing them marks any un-finalized schedule as out of date so you can regenerate and compare.</p>
+    </div>
+
+    <div class="card">
+      <div class="card-head"><h3>Workload by class year</h3></div>
+      <p class="muted small"><b>Workload weight</b> is how much each year works compared with the others. The scheduler splits each round's spots in these proportions, adjusted for who's available.
+      <b>Season max</b> is an optional hard limit on parties for the whole season.</p>
+      <div class="table-wrap" style="max-height:none;margin-top:8px"><table>
+        <thead><tr><th>Year</th><th>Workload weight</th><th>Season max</th><th></th></tr></thead>
+        <tbody>${years}</tbody></table></div>
+      <div class="row" style="margin-top:10px">
+        <button class="btn ghost small" data-action="add-year">+ Add year</button>
+        <span class="muted small">For every 10 parties the busiest year works: ${example}</span>
+      </div>
+      <label class="check" style="margin-top:12px">${chk("catch_up")}
+        <span><b>Let people catch up across rounds.</b> <span class="muted">If someone worked less than their share earlier (for example they were unavailable), give them more in later rounds.</span></span></label>
+      <label class="field" style="margin-top:12px;max-width:520px"><span>How strictly to balance workload</span>
+        <select data-field="fairness" data-type="str">
+          ${[["low", "Loose: fill floater spots first, even if some people go over their share"],
+             ["normal", "Normal"],
+             ["high", "Strict: keep everyone close to their share, even if a floater spot stays empty"]]
+             .map(([v, t]) => `<option value="${v}" ${s.fairness === v ? "selected" : ""}>${t}</option>`).join("")}
+        </select>
+        Filling every bump group always comes first, whatever this is set to.</label>
+    </div>
+
+    <div class="card">
+      <div class="card-head"><h3>Breaks</h3></div>
+      <div class="row" style="gap:28px;align-items:flex-start">
+        <label class="field"><span>Minimum break (parties)</span>${num("min_break")}
+          If someone sits out in the middle of a round, the break lasts at least this many parties. 0 = no rule.</label>
+        <label class="field"><span>Most parties in a row</span>${num("max_in_a_row")}
+          Nobody works more than this many back-to-back. 0 = no limit.</label>
+      </div>
+      <label class="check" style="margin-top:12px">${chk("relax_breaks_for_groups")}
+        <span><b>Last resort: bend a break rule to complete a bump group.</b> <span class="muted">Only if nobody else is available. Every time it happens it's listed on the round page.</span></span></label>
+      <p class="muted small" style="margin-top:8px">Floaters count as working, so they follow these rules too and never cut into someone's break.</p>
+    </div>
+
+    <div class="card">
+      <div class="card-head"><h3>Floaters &amp; bump groups</h3></div>
+      <div class="row" style="gap:28px;align-items:flex-start">
+        <label class="field"><span>Floaters per party (new rounds)</span>${num("default_floaters")}
+          Extra recruiters at each party who step in for no-shows. You can change this per round.</label>
+        <label class="field"><span>Keep partners together</span>${num("keep_partners", 0, 0.5)}How much to reuse previous bump group partners.</label>
+        <label class="field"><span>Honor partner requests</span>${num("honor_requests", 0, 0.5)}</label>
+        <label class="field"><span>Prefer same year</span>${num("same_year", 0, 0.5)}</label>
+      </div>
+    </div>
+    <div class="row"><button class="btn ghost" data-action="reset-settings">Reset settings to defaults</button>
+      <button class="btn" data-action="${state.rounds.length ? "tab" : "add-round"}" data-tab="round:0">${state.rounds.length ? "Go to rounds →" : "Next: add your first round →"}</button></div>`;
+}
+
+// ---------- round tab ----------
+function renderRound(i) {
+  const r = state.rounds[i];
+  const final = r.status === "final";
+  const P = r.pnm_counts.length;
+  const prevNotFinal = state.rounds.slice(0, i).find((x) => x.status !== "final");
+  const lock = final ? "disabled" : "";
+  const g = Number(r.group_size) || 1;
+  const needed = r.pnm_counts.map((c) => Math.ceil((Number(c) || 0) / g) * g);
+
+  const pnmInputs = r.pnm_counts.map((c, p) => `
+    <label class="field"><span>Party ${p + 1}</span>
+      <input type="number" min="0" value="${esc(c)}" data-pnm="${p}" ${lock}>
+      <span class="muted small">${needed[p]} + ${r.floaters} floater${r.floaters == 1 ? "" : "s"}</span></label>`).join("");
+
+  const availCount = Object.keys(r.availability || {}).length;
+  const availMismatch = r.availability_parties && r.availability_parties !== P;
+  const availStatus = availCount
+    ? `<span class="pill final">Loaded for ${availCount} of ${state.recruiters.length}</span> <span class="muted small">${esc(r.availability_file || "")}</span>`
+    : `<span class="muted">Not uploaded yet: everyone is treated as available.</span>`;
+
+  let actions = "";
+  const busy = ui.busy;
+  const spin = (what, label) => (busy === what ? `<span class="spinner"></span> Working…` : label);
+  if (!final) {
+    actions += `<button class="btn" data-action="generate" data-i="${i}" ${busy || prevNotFinal || engineState !== "ready" || !state.recruiters.length ? "disabled" : ""}>
+      ${spin("generate", r.result ? "Regenerate" : "Generate schedule")}</button>`;
+    if (r.result) actions += `<button class="btn ghost" data-action="another" data-i="${i}" ${busy || prevNotFinal ? "disabled" : ""}>${spin("another", "Try another version")}</button>
+      <button class="btn good" data-action="finalize" data-i="${i}" ${busy || r.stale ? "disabled" : ""}>Finalize round</button>`;
+  } else {
+    actions += `<button class="btn ghost" data-action="reopen" data-i="${i}">Reopen round</button>`;
+  }
+  if (r.result) actions += `<button class="btn ghost" data-action="export" ${busy ? "disabled" : ""}>${spin("export", "Download Excel")}</button>`;
+
+  let notes = "";
+  if (prevNotFinal) notes += `<div class="msg info">Finalize <b>${esc(prevNotFinal.name)}</b> first. Each round uses who actually worked the rounds before it.</div>`;
+  if (!state.recruiters.length) notes += `<div class="msg info">Add recruiters on the Recruiters tab first.</div>`;
+  if (r.stale) notes += `<div class="msg warn">Something changed since this schedule was made. Regenerate before finalizing.</div>`;
+  if (final) notes += `<div class="msg ok">Finalized. Later rounds build on who worked here. Reopen it if you need to change something.</div>`;
+  else if (r.result) notes += `<p class="muted small">After each party, <b>click a name to mark a no-show</b> so season totals stay accurate. Then finalize the round before generating the next one.</p>`;
+
+  return `
+    <div class="intro row" style="justify-content:space-between">
+      <div><h2>${esc(r.name)}</h2>
+      <p class="muted">Round ${i + 1} of ${state.rounds.length}</p></div>
+      ${i === state.rounds.length - 1 ? `<button class="linkbtn danger-text small" data-action="delete-round" data-i="${i}">Delete this round</button>` : ""}
+    </div>
+
+    <div class="card">
+      <div class="card-head"><h3>Round setup</h3>${final ? '<span class="muted small">Locked (finalized)</span>' : ""}</div>
+      <div class="row" style="gap:20px;align-items:flex-end">
+        <label class="field"><span>Round name</span><input type="text" value="${esc(r.name)}" data-round="name" ${lock}></label>
+        <label class="field"><span>Bump group size</span><input type="number" min="1" max="10" value="${esc(r.group_size)}" data-round="group_size" ${lock}></label>
+        <label class="field"><span>Floaters per party</span><input type="number" min="0" value="${esc(r.floaters)}" data-round="floaters" ${lock}></label>
+        <label class="field"><span>Number of parties</span><input type="number" min="1" max="30" value="${P}" data-round="num_parties" ${lock}></label>
+      </div>
+      <h3 style="margin-top:16px">PNMs per party</h3>
+      <p class="muted small">Recruiters needed is the PNM count rounded up to full bump groups, plus floaters.</p>
+      <div class="row" style="gap:12px;margin-top:6px;align-items:flex-start">${pnmInputs}</div>
+    </div>
+
+    <div class="card">
+      <div class="card-head"><h3>Availability</h3>
+        <button class="linkbtn small" data-action="toggle-grid" data-i="${i}">${ui.showGrid[i] ? "Hide grid" : "View / edit as a grid"}</button></div>
+      <p class="muted small">CSV with a <b>username</b> column and one column per party in order: 1 = available, 0 = not. Get a pre-filled template with everyone's names.</p>
+      <div class="row" style="margin-top:8px">
+        <label class="btn ghost file-btn ${final || !state.recruiters.length ? "disabled" : ""}">Upload availability CSV
+          <input type="file" accept=".csv,text/csv" data-upload="availability" data-i="${i}" hidden ${final || !state.recruiters.length ? "disabled" : ""}></label>
+        <button class="linkbtn small" data-action="avail-template" data-i="${i}">Download template</button>
+        <span>${availStatus}</span>
+      </div>
+      ${availMismatch ? `<div class="msg warn">The availability file had ${r.availability_parties} parties but this round now has ${P}. Re-upload it, or check the grid.</div>` : ""}
+      ${noteHtml("availability:" + i)}
+      ${ui.showGrid[i] ? availabilityGrid(i) : ""}
+    </div>
+
+    <div class="card">
+      <div class="row">${actions}</div>
+      ${notes}
+    </div>
+
+    ${r.result ? renderResult(i) : ""}`;
+}
+
+function availabilityGrid(i) {
+  const r = state.rounds[i];
+  const P = r.pnm_counts.length;
+  const final = r.status === "final";
+  const head = Array.from({ length: P }, (_, p) => `<th class="num">P${p + 1}</th>`).join("");
+  const rows = state.recruiters.map((rec) => {
+    const a = (r.availability || {})[rec.username] || [];
+    const cells = Array.from({ length: P }, (_, p) => {
+      const on = a[p] === undefined ? true : !!Number(a[p]);
+      return `<td class="cell ${on ? "on" : "off"}" ${final ? "" : `data-action="avail-cell" data-i="${i}" data-u="${esc(rec.username)}" data-p="${p}"`}>${on ? "✓" : "✕"}</td>`;
+    }).join("");
+    const count = Array.from({ length: P }, (_, p) => (a[p] === undefined ? 1 : Number(a[p]))).reduce((x, y) => x + y, 0);
+    return `<tr><td>${esc(rec.name)}</td><td class="muted small">${esc(rec.year)}</td>${cells}<td class="num muted">${count}/${P}</td></tr>`;
+  }).join("");
+  return `<p class="muted small" style="margin-top:12px">${final ? "" : "Click a cell to switch it."}</p>
+    <div class="table-wrap avail ${final ? "locked" : ""}"><table><thead><tr><th>Name</th><th>Year</th>${head}<th class="num">Free</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+}
+
+function renderResult(i) {
+  const r = state.rounds[i];
+  const res = r.result;
+  const sm = ui.summaries[i];
+  const editable = r.status !== "final";
+  const warnings = res.warnings || [];
+
+  const board = res.parties.map((party) => {
+    const gone = new Set(party.noshows || []);
+    const grouped = party.groups.reduce((a, g) => a + g.length, 0);
+    const ps = sm && sm.parties[party.num - 1];
+    const person = (u, slot) => `<button class="person ${gone.has(u) ? "noshow" : ""} ${ui.highlight === u ? "hl" : ""} ${editable ? "" : "locked"}"
+        ${editable ? `data-action="noshow" data-i="${i}" data-p="${party.num - 1}" data-u="${esc(u)}" title="Click to mark ${gone.has(u) ? "as here" : "as a no-show"}"` : ""}>
+        <span class="slot">${slot}</span>${esc(nameOf(u))}</button>`;
+    const groups = party.groups.map((g) => `<div class="group">${g.map((u, k) => person(u, String.fromCharCode(65 + k))).join("")}</div>`).join("");
+    const short = party.needed - grouped;
+    return `<div class="party-col">
+      <h4>Party ${party.num}</h4>
+      <div class="meta">${party.pnm} PNMs · ${party.groups.length} groups${ps && ps.kept_groups !== null ? ` · ${ps.kept_groups} kept from last party` : ""}</div>
+      ${groups}
+      ${short > 0 ? `<div class="shortfall">Short ${short} recruiter${short === 1 ? "" : "s"}</div>` : ""}
+      ${party.floaters.length ? `<div class="floaters"><div class="label">FLOATERS</div>${party.floaters.map((u) => person(u, "")).join("")}</div>` : ""}
+    </div>`;
+  }).join("");
+
+  let stats = "", table = `<div class="empty"><span class="spinner"></span> Working out workload…</div>`;
+  if (sm) {
+    const ppl = sm.people;
+    const over = ppl.filter((p) => p.flag === "over").length;
+    const under = ppl.filter((p) => p.flag === "under").length;
+    const filled = sm.parties.reduce((a, p) => a + Math.min(p.grouped, p.needed), 0);
+    const need = sm.parties.reduce((a, p) => a + p.needed, 0);
+    const fl = sm.parties.reduce((a, p) => a + p.floaters, 0);
+    const flw = sm.parties.reduce((a, p) => a + p.floaters_wanted, 0);
+    const kept = sm.parties.filter((p) => p.kept_groups !== null);
+    const keptPct = kept.length ? Math.round(100 * kept.reduce((a, p) => a + p.kept_groups, 0) / Math.max(1, kept.reduce((a, p) => a + p.groups, 0))) : null;
+    const noshows = sm.parties.reduce((a, p) => a + p.noshows, 0);
+    stats = `<div class="stats">
+      <div class="stat"><b>${filled}/${need}</b><span>bump group spots filled</span></div>
+      <div class="stat"><b>${fl}/${flw}</b><span>floater spots filled</span></div>
+      <div class="stat"><b>${over + under}</b><span>people off target (${over} over, ${under} under)</span></div>
+      <div class="stat"><b>${keptPct === null ? "–" : keptPct + "%"}</b><span>groups that kept a partner from the previous party</span></div>
+      <div class="stat"><b>${noshows}</b><span>no-shows marked</span></div>
+    </div>`;
+    table = workloadTable(i, sm);
+  }
+
+  return `
+    ${warnings.length ? `<div class="msg warn"><b>Heads up (${warnings.length})</b><ul>${warnings.map((w) => `<li>${esc(w)}</li>`).join("")}</ul></div>` : ""}
+    <div class="card">
+      <div class="card-head"><h3>Schedule</h3><span class="muted small">${editable ? "Click a name to mark a no-show." : ""}</span></div>
+      ${stats}
+      <div class="board">${board}</div>
+    </div>
+    <div class="card">
+      <div class="card-head"><h3>Workload &amp; breaks</h3>
+        <div class="legend">
+          <span>${patternHtml("G")} bump group</span><span>${patternHtml("F")} floater</span>
+          <span>${patternHtml(".")} off</span><span>${patternHtml("x")} unavailable</span><span>${patternHtml("N")} no-show</span>
+        </div></div>
+      <p class="muted small">Target is each person's fair share this round from the workload weights. Rows are highlighted when someone is a full party or more over (red) or under (yellow) their target. Click a name to find them on the schedule.</p>
+      ${table}
+    </div>`;
+}
+
+function workloadTable(i, sm) {
+  const yrs = yearNames();
+  let ppl = sm.people.slice();
+  if (ui.yearFilter) ppl = ppl.filter((p) => p.year === ui.yearFilter);
+  if (ui.flaggedOnly) ppl = ppl.filter((p) => p.flag);
+  const { key, dir } = ui.sort;
+  const val = (p) => key === "year" ? (yrs.indexOf(p.year) * 1000 + 0) : key === "diff" ? p.worked - p.target : p[key];
+  ppl.sort((a, b) => {
+    const x = val(a), y = val(b);
+    const c = typeof x === "string" ? x.localeCompare(y) : x - y;
+    return (c || a.name.localeCompare(b.name)) * dir;
+  });
+  const th = (k, label, cls = "") => `<th class="sortable ${cls}" data-action="sort" data-key="${k}">${label}${key === k ? (dir > 0 ? " ▲" : " ▼") : ""}</th>`;
+  const rows = ppl.map((p) => `
+    <tr class="${p.flag ? "flag-" + p.flag : ""}">
+      <td><button class="linkbtn" data-action="highlight" data-u="${esc(p.username)}">${esc(p.name)}</button></td>
+      <td>${esc(p.year)}</td>
+      <td class="num">${p.available}</td>
+      <td class="num">${p.target}</td>
+      <td class="num"><b>${p.worked}</b></td>
+      <td class="num">${p.floated || ""}</td>
+      <td>${patternHtml(p.pattern)}</td>
+      <td class="num">${p.longest_run}</td>
+      <td class="num">${p.season_total}${p.season_max != null ? `<span class="muted"> / ${p.season_max}</span>` : ""}</td>
+      <td class="num">${p.new_partners}</td>
+      <td class="small muted" title="${esc(p.partners.join(", "))}">${esc(p.partners.slice(0, 4).join(", "))}${p.partners.length > 4 ? "…" : ""}</td>
+    </tr>`).join("");
+  return `
+    <div class="row" style="margin-bottom:8px">
+      <select data-action-change="year-filter"><option value="">All years</option>${yrs.map((y) => `<option ${ui.yearFilter === y ? "selected" : ""}>${esc(y)}</option>`).join("")}</select>
+      <label class="check"><input type="checkbox" data-action-change="flagged-only" ${ui.flaggedOnly ? "checked" : ""}> Only show people off target</label>
+      <span class="muted small">${ppl.length} shown</span>
+    </div>
+    <div class="table-wrap"><table>
+      <thead><tr>${th("name", "Name")}${th("year", "Year")}${th("available", "Available", "num")}${th("target", "Target", "num")}${th("worked", "Worked", "num")}${th("floated", "Floater", "num")}<th>Parties</th>${th("longest_run", "Most in a row", "num")}${th("season_total", "Season total", "num")}${th("new_partners", "New partners", "num")}<th>Partners this round</th></tr></thead>
+      <tbody>${rows}</tbody></table></div>`;
+}
+
+async function ensureSummary(i) {
+  const r = state.rounds[i];
+  if (!r.result || ui.summaries[i] || ensureSummary.busy === i || engineState !== "ready") return;
+  ensureSummary.busy = i;
+  try {
+    const out = await py("summarize", JSON.stringify(state), i);
+    ui.summaries[i] = out.summary;
+  } catch (e) {
+    toast("Couldn't summarize: " + e.message);
+  } finally {
+    ensureSummary.busy = null;
+  }
+  if (ui.tab === `round:${i}`) render();
+}
+
+// ------------------------------------------------------------------ actions
+async function readFile(input) {
+  const f = input.files && input.files[0];
+  if (!f) return null;
+  const text = await f.text();
+  input.value = "";
+  return { name: f.name, text };
+}
+
+function setNote(area, res, okText) {
+  if (res.errors && res.errors.length) {
+    ui.notes[area] = { kind: "err", text: "Nothing was changed. Fix these in your file and upload it again:", list: res.errors };
+  } else if (res.warnings && res.warnings.length) {
+    ui.notes[area] = { kind: "warn", text: okText + " A few things to check:", list: res.warnings };
+  } else {
+    ui.notes[area] = { kind: "ok", text: okText };
+  }
+}
+
+async function handleUpload(input) {
+  const kind = input.dataset.upload;
+  const file = await readFile(input);
+  if (!file) return;
+
+  if (kind === "savefile") return openSaveFile(file.text);
+  if (engineState !== "ready") return toast("The scheduler is still loading. Try again in a moment.");
+
+  try {
+    if (kind === "availability") {
+      const i = Number(input.dataset.i);
+      const r = state.rounds[i];
+      const res = await py("parse_file", "availability", file.text, JSON.stringify(state), JSON.stringify({ num_parties: r.pnm_counts.length }));
+      setNote("availability:" + i, res, `Loaded availability from ${file.name}.`);
+      if (!res.errors.length) {
+        r.availability = res.data;
+        r.availability_file = file.name;
+        r.availability_parties = r.pnm_counts.length;
+        markStale(i);
+      }
+    } else if (kind === "recruiters") {
+      if (state.rounds.some((r) => r.result) &&
+          !confirm("Replace the recruiter list? Rounds you've already scheduled keep their results, but anyone missing from the new list is dropped from future rounds.")) return;
+      const res = await py("parse_file", "recruiters", file.text, JSON.stringify(state));
+      setNote("recruiters", res, `Loaded ${res.data.length} recruiters from ${file.name}.`);
+      if (!res.errors.length) {
+        state.recruiters = res.data;
+        cleanupReferences();
+        markStale();
+      }
+    } else {
+      const res = await py("parse_file", kind, file.text, JSON.stringify(state));
+      const label = kind === "preferences" ? "partner requests" : "keep-apart pairs";
+      setNote(kind, res, `Loaded ${label} from ${file.name}.`);
+      if (!res.errors.length) {
+        if (kind === "preferences") state.preferences = res.data; else state.separations = res.data;
+        markStale();
+      }
+    }
+    save();
+  } catch (e) {
+    toast(e.message);
+  }
+  render();
+}
+
+/** Drop requests/separations/availability for people no longer on the list. */
+function cleanupReferences() {
+  const known = new Set(usernames());
+  const prefs = {};
+  for (const [u, list] of Object.entries(state.preferences || {})) {
+    if (known.has(u)) prefs[u] = list.filter((v) => known.has(v));
+  }
+  state.preferences = prefs;
+  state.separations = (state.separations || []).filter((p) => known.has(p[0]) && known.has(p[1]));
+}
+
+function openSaveFile(text) {
+  let data;
+  try { data = JSON.parse(text); } catch (e) { return toast("That file isn't a save file from this site."); }
+  if (!data || !Array.isArray(data.recruiters) || !Array.isArray(data.rounds)) return toast("That file isn't a save file from this site.");
+  if ((state.recruiters.length || state.rounds.length) && !confirm("Open this save file? It replaces what's on the page now. (Download a save file first if you want to keep it.)")) return;
+  state = Object.assign(blankState(), data);
+  if (DEFAULTS) state.settings = Object.assign(structuredClone(DEFAULTS), state.settings);
+  ui.summaries = {};
+  ui.notes = {};
+  save();
+  setTab("recruiters");
+  toast("Save file opened.");
+}
+
+function addRound() {
+  const names = ["Open House", "Philanthropy", "Sisterhood", "Preference"];
+  const used = new Set(state.rounds.map((r) => r.name));
+  const name = names.find((n) => !used.has(n)) || `Round ${state.rounds.length + 1}`;
+  const prev = state.rounds[state.rounds.length - 1];
+  state.rounds.push({
+    name,
+    group_size: prev ? prev.group_size : 2,
+    floaters: Number(state.settings.default_floaters ?? 1),
+    pnm_counts: Array(prev ? prev.pnm_counts.length : 6).fill(0),
+    availability: {},
+    status: "draft",
+    seed: 0,
+    result: null,
+  });
+  save();
+  setTab(`round:${state.rounds.length - 1}`);
+}
+
+async function generate(i, another) {
+  const r = state.rounds[i];
+  if (!r.pnm_counts.some((c) => Number(c) > 0)) return toast("Enter the number of PNMs for at least one party first.");
+  if (!Object.keys(r.availability || {}).length &&
+      !confirm("No availability has been uploaded for this round, so everyone will be treated as available for every party. Continue?")) return;
+  ui.busy = another ? "another" : "generate";
+  render();
+  try {
+    const seed = another ? (Number(r.seed) || 0) + 1 : Number(r.seed) || 0;
+    const out = await py("generate", JSON.stringify(state), i, seed);
+    r.result = out.result;
+    r.seed = seed;
+    r.status = "generated";
+    r.stale = false;
+    ui.summaries[i] = out.summary;
+    save();
+    toast(another ? "Here's another version." : "Schedule generated.");
+  } catch (e) {
+    toast("Couldn't generate: " + e.message.split("\n")[0]);
+    console.error(e);
+  }
+  ui.busy = null;
+  render();
+}
+
+async function exportExcel() {
+  ui.busy = "export";
+  render();
+  try {
+    const bytes = await engine.call("export_xlsx", JSON.stringify(state));
+    download(`recruitment-schedule-${today()}.xlsx`, new Blob([bytes], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }));
+  } catch (e) {
+    toast("Couldn't make the Excel file: " + e.message.split("\n")[0]);
+  }
+  ui.busy = null;
+  render();
+}
+
+function template(kind, i) {
+  const yrs = yearNames();
+  if (kind === "recruiters") {
+    const rows = state.recruiters.length ? state.recruiters.map((r) => [r.username, r.name, r.year])
+      : [["jdoe", "Jane Doe", yrs[0] || "Sophomore"], ["asmith", "Amy Smith", yrs[1] || "Junior"]];
+    return download("recruiters.csv", csv([["username", "name", "year"], ...rows]), "text/csv");
+  }
+  if (kind === "preferences") {
+    const rows = state.recruiters.map((r) => [r.username, ...(state.preferences[r.username] || []), "", "", ""].slice(0, 4));
+    return download("partner-requests.csv", csv([["username", "preference_1", "preference_2", "preference_3"], ...rows]), "text/csv");
+  }
+  if (kind === "separations") {
+    return download("keep-apart.csv", csv([["username1", "username2"], ...(state.separations || [])]), "text/csv");
+  }
+  if (kind === "availability") {
+    const r = state.rounds[i];
+    const P = r.pnm_counts.length;
+    const head = ["username", "name", ...Array.from({ length: P }, (_, p) => `Party ${p + 1}`)];
+    const rows = state.recruiters.map((rec) => {
+      const a = (r.availability || {})[rec.username] || [];
+      return [rec.username, rec.name, ...Array.from({ length: P }, (_, p) => (a[p] === undefined ? 1 : Number(a[p])))];
+    });
+    return download(`availability-${(r.name || "round").toLowerCase().replace(/\W+/g, "-")}.csv`, csv([head, ...rows]), "text/csv");
+  }
+}
+
+const ACTIONS = {
+  tab: (el) => setTab(el.dataset.tab),
+  "add-round": () => addRound(),
+  "save-file": () => download(`recruitment-season-${today()}.json`, JSON.stringify(state, null, 1), "application/json"),
+  reset: () => {
+    if (!confirm("Start over? This clears every recruiter, setting and round on this page. Download a save file first if you might want it back.")) return;
+    state = blankState();
+    if (DEFAULTS) state.settings = structuredClone(DEFAULTS);
+    ui.summaries = {}; ui.notes = {};
+    save(); setTab("recruiters");
+  },
+  template: (el) => template(el.dataset.kind),
+  "avail-template": (el) => template("availability", Number(el.dataset.i)),
+  "add-recruiter": () => {
+    const u = document.getElementById("new-u").value.trim();
+    const name = document.getElementById("new-name").value.trim();
+    const year = document.getElementById("new-year").value;
+    if (!u) return toast("Enter a username.");
+    if (usernames().includes(u)) return toast(`'${u}' is already on the list.`);
+    state.recruiters.push({ username: u, name: name || u, year });
+    markStale(); save(); render();
+  },
+  "del-recruiter": (el) => {
+    const u = el.dataset.u;
+    if (!confirm(`Remove ${nameOf(u)} from the recruiter list?`)) return;
+    state.recruiters = state.recruiters.filter((r) => r.username !== u);
+    cleanupReferences(); markStale(); save(); render();
+  },
+  "add-sep": () => {
+    const a = document.getElementById("sep-a").value, b = document.getElementById("sep-b").value;
+    if (a === b) return toast("Pick two different people.");
+    const pair = [a, b].sort();
+    if (state.separations.some((p) => p[0] === pair[0] && p[1] === pair[1])) return toast("That pair is already listed.");
+    state.separations.push(pair); markStale(); save(); render();
+  },
+  "del-sep": (el) => { state.separations.splice(Number(el.dataset.i), 1); markStale(); save(); render(); },
+  "add-year": () => { state.settings.years.push({ name: "New year", weight: 0.5, max: null }); save(); render(); },
+  "del-year": (el) => {
+    const y = state.settings.years[Number(el.dataset.i)];
+    const n = state.recruiters.filter((r) => r.year === y.name).length;
+    if (n) return toast(`${n} recruiter(s) are ${y.name}s. Change their year first.`);
+    state.settings.years.splice(Number(el.dataset.i), 1); markStale(); save(); render();
+  },
+  "reset-settings": () => {
+    if (!confirm("Put every setting back to its default? (Your class year names are reset too.)")) return;
+    const keepYears = state.settings.years;
+    state.settings = structuredClone(DEFAULTS);
+    const known = new Set(state.settings.years.map((y) => y.name));
+    for (const y of keepYears) if (!known.has(y.name) && state.recruiters.some((r) => r.year === y.name)) state.settings.years.push(y);
+    markStale(); save(); render();
+  },
+  "delete-round": (el) => {
+    const i = Number(el.dataset.i);
+    if (!confirm(`Delete ${state.rounds[i].name}? Its schedule and availability are removed.`)) return;
+    state.rounds.splice(i, 1); delete ui.summaries[i]; save();
+    setTab(i > 0 ? `round:${i - 1}` : "settings");
+  },
+  generate: (el) => generate(Number(el.dataset.i), false),
+  another: (el) => generate(Number(el.dataset.i), true),
+  finalize: (el) => {
+    const i = Number(el.dataset.i), r = state.rounds[i];
+    if (!confirm(`Finalize ${r.name}? Make sure no-shows are marked. The next round will build on who actually worked here.`)) return;
+    r.status = "final"; save(); render();
+    toast(`${r.name} finalized.`);
+  },
+  reopen: (el) => {
+    const i = Number(el.dataset.i), r = state.rounds[i];
+    const later = state.rounds.slice(i + 1).filter((x) => x.result);
+    if (!confirm(later.length
+      ? `Reopen ${r.name}? The ${later.length} round(s) after it depend on it, so they'll be marked out of date and un-finalized.`
+      : `Reopen ${r.name} so you can change it?`)) return;
+    r.status = "generated";
+    state.rounds.slice(i + 1).forEach((x) => { if (x.result) { x.status = "generated"; x.stale = true; } });
+    ui.summaries = {};
+    save(); render();
+  },
+  export: () => exportExcel(),
+  "toggle-grid": (el) => { const i = Number(el.dataset.i); ui.showGrid[i] = !ui.showGrid[i]; render(); },
+  "avail-cell": (el) => {
+    const r = state.rounds[Number(el.dataset.i)], u = el.dataset.u, p = Number(el.dataset.p);
+    const P = r.pnm_counts.length;
+    const a = (r.availability[u] || Array(P).fill(1)).slice(0, P);
+    while (a.length < P) a.push(1);
+    a[p] = a[p] ? 0 : 1;
+    r.availability[u] = a;
+    r.availability_parties = P;
+    markStale(Number(el.dataset.i)); save(); render();
+  },
+  noshow: (el) => {
+    const i = Number(el.dataset.i), p = Number(el.dataset.p), u = el.dataset.u;
+    const party = state.rounds[i].result.parties[p];
+    party.noshows = party.noshows || [];
+    const k = party.noshows.indexOf(u);
+    if (k >= 0) party.noshows.splice(k, 1); else party.noshows.push(u);
+    ui.summaries[i] = null; save(); render();
+  },
+  sort: (el) => {
+    const k = el.dataset.key;
+    ui.sort = { key: k, dir: ui.sort.key === k ? -ui.sort.dir : 1 };
+    render();
+  },
+  highlight: (el) => { ui.highlight = ui.highlight === el.dataset.u ? null : el.dataset.u; render(); },
+};
+
+document.addEventListener("click", (e) => {
+  const el = e.target.closest("[data-action]");
+  if (!el || el.disabled) return;
+  const fn = ACTIONS[el.dataset.action];
+  if (fn) { e.preventDefault(); fn(el); }
+});
+
+document.addEventListener("change", (e) => {
+  const el = e.target;
+  if (el.dataset.upload) return handleUpload(el);
+
+  if (el.dataset.actionChange === "year-filter") { ui.yearFilter = el.value; return render(); }
+  if (el.dataset.actionChange === "flagged-only") { ui.flaggedOnly = el.checked; return render(); }
+
+  // global settings
+  if (el.dataset.field) {
+    const t = el.dataset.type;
+    state.settings[el.dataset.field] = t === "bool" ? el.checked : t === "number" ? Math.max(0, Number(el.value) || 0) : el.value;
+    markStale(); save(); return render();
+  }
+  // class years
+  if (el.dataset.yfield) {
+    const y = state.settings.years[Number(el.dataset.i)];
+    const f = el.dataset.yfield;
+    if (f === "name") {
+      const name = el.value.trim();
+      if (!name) return render();
+      if (state.settings.years.some((o) => o !== y && o.name.toLowerCase() === name.toLowerCase())) { toast("There's already a year with that name."); return render(); }
+      state.recruiters.forEach((r) => { if (r.year === y.name) r.year = name; });
+      y.name = name;
+    } else if (f === "weight") {
+      y.weight = Math.max(0, Number(el.value) || 0);
+    } else {
+      y.max = el.value === "" ? null : Math.max(0, Math.round(Number(el.value) || 0));
+    }
+    markStale(); save(); return render();
+  }
+  // recruiter table
+  if (el.dataset.rfield) {
+    const rec = state.recruiters.find((r) => r.username === el.dataset.u);
+    if (!rec) return;
+    if (el.dataset.rfield === "requests") {
+      const list = el.value.split(/[,;\s]+/).map((s) => s.trim()).filter(Boolean);
+      const bad = list.filter((u) => !usernames().includes(u) || u === rec.username);
+      if (bad.length) { toast(`Not recognized: ${bad.join(", ")}. Use usernames.`); return render(); }
+      if (list.length) state.preferences[rec.username] = [...new Set(list)]; else delete state.preferences[rec.username];
+    } else {
+      rec[el.dataset.rfield] = el.value.trim() || rec.username;
+    }
+    markStale(); save(); return render();
+  }
+  // round setup
+  const i = ui.tab.startsWith("round:") ? Number(ui.tab.slice(6)) : null;
+  if (i === null) return;
+  const r = state.rounds[i];
+  if (el.dataset.pnm !== undefined) {
+    r.pnm_counts[Number(el.dataset.pnm)] = Math.max(0, Math.round(Number(el.value) || 0));
+  } else if (el.dataset.round === "name") {
+    r.name = el.value.trim() || r.name;
+    save(); return render(); // renaming doesn't change the schedule
+  } else if (el.dataset.round === "group_size") {
+    r.group_size = Math.min(10, Math.max(1, Math.round(Number(el.value) || 1)));
+  } else if (el.dataset.round === "floaters") {
+    r.floaters = Math.max(0, Math.round(Number(el.value) || 0));
+  } else if (el.dataset.round === "num_parties") {
+    const P = Math.min(30, Math.max(1, Math.round(Number(el.value) || 1)));
+    r.pnm_counts = r.pnm_counts.slice(0, P);
+    while (r.pnm_counts.length < P) r.pnm_counts.push(0);
+  } else {
+    return;
+  }
+  markStale(i); save(); render();
+});
+
+// ------------------------------------------------------------------ start
+render();
+engine.ready.then(async () => {
+  try {
+    DEFAULTS = (await py("default_settings")).settings;
+    state.settings = Object.assign(structuredClone(DEFAULTS), state.settings || {});
+    engineState = "ready";
+    save();
+  } catch (e) {
+    engineState = "error"; engineError = e.message;
+  }
+  render();
+}, (e) => {
+  engineState = "error";
+  engineError = e.message;
+  render();
+});

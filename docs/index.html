@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Recruitment Scheduler</title>
+  <link rel="stylesheet" href="style.css?v=1">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="logo" aria-hidden="true">◆</span>
+      <div>
+        <h1>Recruitment Scheduler</h1>
+        <p class="sub">Bump groups, floaters and workload, one round at a time</p>
+      </div>
+    </div>
+    <div class="topbar-actions">
+      <span id="engine-status" class="engine-status loading">Starting scheduler…</span>
+      <button class="btn ghost" data-action="save-file" title="Download everything as a file you can open later or hand to someone else">Download save file</button>
+      <label class="btn ghost file-btn" title="Open a save file you downloaded earlier">
+        Open save file <input type="file" accept=".json,application/json" data-upload="savefile" hidden>
+      </label>
+      <button class="btn ghost danger-text" data-action="reset" title="Clear everything and start a new season">Start over</button>
+    </div>
+  </header>
+
+  <nav id="tabs" class="tabs" aria-label="Steps"></nav>
+  <main id="panel" class="panel"></main>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <footer class="foot">
+    Your work saves automatically in this browser. Use <b>Download save file</b> to back it up or move it to another computer.
+  </footer>
+
+  <script src="app.js?v=1"></script>
+</body>
+</html>

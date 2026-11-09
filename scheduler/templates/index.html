@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Recruitment Scheduler</title>
+    </head>
+<body>
+    <h1>Recruitment Scheduler</h1>
+    <p>Upload your CSV files to generate a schedule</p>
+</body>
+<form method = "POST" action = "/generate" enctype="multipart/form-data">
+    <label>Round Information:</label>
+    <input type ="file" name = "round_info">
+    <br><br>
+    <label>Recruiters:</label>
+    <input type ="file" name = "recruiters">
+    <br><br>
+    <label>Upload Recruiters' Open House Availability:</label>
+    <input type ="file" name = "oh_availability">
+    <br><br>
+    <label>Upload Recruiters' Philantrophy Availability:</label>
+    <input type ="file" name = "phil_availability">
+    <br><br>
+    <label>Upload Recruiters' Sisterhood Availability:</label>
+    <input type ="file" name = "sis_availability">
+    <br><br>
+    <label>Upload Recruiters' Preferences:</label>
+    <input type ="file" name = "preferences">
+    <br><br>
+    <label>Upload Recruiters to be Separated:</label>
+    <input type ="file" name = "separations">
+    <br><br>
+    <button type = "submit">Generate Schedule</button>
+
+</form>
+</html>
