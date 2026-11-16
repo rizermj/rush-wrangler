@@ -43,11 +43,13 @@ def build_workbook(state):
             title += " (draft)"
         ws = wb.create_sheet(_sheet_name(title, used))
         max_name = max([len(n) for n in names.values()] + [10])
+        multi_day = len({party.get("day", 1) for party in result["parties"]}) > 1
 
         for p, party in enumerate(result["parties"]):
             lc, nc = 1 + 2 * p, 2 + 2 * p
             ws.merge_cells(start_row=1, start_column=lc, end_row=1, end_column=nc)
-            h = ws.cell(row=1, column=lc, value=f"Party {party['num']} ({party['pnm']} PNMs)")
+            day = f"Day {party.get('day', 1)} · " if multi_day else ""
+            h = ws.cell(row=1, column=lc, value=f"{day}Party {party['num']} ({party['pnm']} PNMs)")
             h.font, h.fill, h.alignment = BOLD, HEADER_FILL, CENTER
             ws.cell(row=1, column=nc).fill = HEADER_FILL
             gone = set(party.get("noshows") or [])
@@ -84,13 +86,25 @@ def build_workbook(state):
     return out.getvalue()
 
 
+def _split_days(pattern, days):
+    """'GG.GFG' -> 'GG. GFG' so each day reads separately."""
+    if not days:
+        return pattern
+    out = ""
+    for p, ch in enumerate(pattern):
+        if p and days[p] != days[p - 1]:
+            out += " "
+        out += ch
+    return out
+
+
 def _summary(wb, state, season):
     ws = wb.create_sheet("Recruiter Summary")
     rounds = [(i, r) for i, r in enumerate(state.get("rounds", [])) if r.get("result")]
     headers = ["Name", "Year"]
     for _, r in rounds:
         headers += [f"{r.get('name')} worked", f"{r.get('name')} target", f"{r.get('name')} pattern"]
-    headers += ["Season total", "Times floated", "No-shows", "Bump group partners"]
+    headers += ["Season total", "Times floated", "No-shows", "Short shifts", "Bump group partners"]
     for c, text in enumerate(headers, start=1):
         cell = ws.cell(row=1, column=c, value=text)
         cell.font, cell.fill, cell.alignment = BOLD, HEADER_FILL, CENTER
@@ -102,16 +116,17 @@ def _summary(wb, state, season):
     for row, r in enumerate(recs, start=2):
         u = r["username"]
         vals = [r["name"], r["year"]]
-        total = floats = noshows = 0
+        total = floats = noshows = short = 0
         partners = set()
         for sm in summaries:
             p = next(x for x in sm["people"] if x["username"] == u)
-            vals += [p["worked"], p["target"], p["pattern"]]
+            vals += [p["worked"], p["target"], _split_days(p["pattern"], sm.get("days"))]
             total += p["worked"]
             floats += p["floated"]
             noshows += p["noshows"]
+            short += p.get("short_shifts", 0)
             partners.update(p["partners"])
-        vals += [total, floats, noshows, ", ".join(sorted(partners))]
+        vals += [total, floats, noshows, short, ", ".join(sorted(partners))]
         for c, v in enumerate(vals, start=1):
             cell = ws.cell(row=row, column=c, value=v)
             cell.font = BODY
@@ -119,7 +134,8 @@ def _summary(wb, state, season):
                 cell.alignment = CENTER
 
     ws.cell(row=len(recs) + 3, column=1,
-            value="Pattern key: G = in a bump group, F = floater, N = no-show, . = off, x = unavailable").font = BODY
+            value="Pattern key: G = in a bump group, F = floater, N = no-show, . = off, x = unavailable. "
+                  "A space separates days.").font = BODY
     ws.freeze_panes = "C2"
     ws.column_dimensions["A"].width = 22
     ws.column_dimensions["B"].width = 12

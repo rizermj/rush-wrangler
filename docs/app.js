@@ -7,7 +7,7 @@
  * uploads, and keeping `state` (which is also the save file) up to date.
  */
 
-const VERSION = "1";
+const VERSION = "7";
 const STORE_KEY = "recruit-scheduler-state-v1";
 const TAB_KEY = "recruit-scheduler-tab-v1";
 
@@ -130,10 +130,19 @@ function noteHtml(area) {
   return `<div class="msg ${n.kind}">${esc(n.text)}${list}</div>`;
 }
 
+/** Day number for each party, never going backwards (missing = Day 1). */
+function daysOf(r) {
+  const raw = r.party_days || [];
+  let last = 1;
+  return r.pnm_counts.map((_, p) => (last = Math.max(last, Number(raw[p]) || last, 1)));
+}
+const multiDay = (days) => new Set(days).size > 1;
+
 const PAT = { G: "G", F: "F", N: "N", ".": "dot", x: "x" };
 const PAT_TITLE = { G: "In a bump group", F: "Floater", N: "No-show", ".": "Off (available)", x: "Unavailable" };
-function patternHtml(p) {
-  return `<span class="pattern">${[...p].map((c, i) => `<i class="${PAT[c]}" title="Party ${i + 1}: ${PAT_TITLE[c]}"></i>`).join("")}</span>`;
+function patternHtml(p, days) {
+  return `<span class="pattern">${[...p].map((c, i) =>
+    `${days && i && days[i] !== days[i - 1] ? '<b class="daygap" title="Next day"></b>' : ""}<i class="${PAT[c]}" title="${days && multiDay(days) ? `Day ${days[i]}, ` : ""}Party ${i + 1}: ${PAT_TITLE[c]}"></i>`).join("")}</span>`;
 }
 
 // ------------------------------------------------------------------ render
@@ -148,6 +157,8 @@ function render() {
     ensureSummary(i);
   } else if (ui.tab === "settings") {
     panel.innerHTML = renderSettings();
+  } else if (ui.tab === "help") {
+    panel.innerHTML = renderHelp();
   } else {
     panel.innerHTML = renderRecruiters();
   }
@@ -171,6 +182,7 @@ function renderTabs() {
     html += t(`round:${i}`, `${i + 3}. ${esc(r.name || "Round " + (i + 1))}`, ` <span class="pill ${st}">${label}</span>`);
   });
   html += `<button class="tab add" data-action="add-round">+ Add round</button>`;
+  html += t("help", "? Help").replace('class="tab ', 'class="tab help ');
   document.getElementById("tabs").innerHTML = html;
 }
 
@@ -203,6 +215,19 @@ function renderRecruiters() {
     </tr>`).join("");
 
   const sepOpts = state.recruiters.map((r) => `<option value="${esc(r.username)}">${esc(r.name)} (${esc(r.username)})</option>`).join("");
+  // partner requests as pairs: mutual requests show as one "A ↔ B" chip,
+  // one-way requests (e.g. from the CSV) as "A → B"
+  const prefPairs = [];
+  for (const [a, list] of Object.entries(state.preferences || {})) {
+    for (const b of list) {
+      const mutual = (state.preferences[b] || []).includes(a);
+      if (mutual && a > b) continue; // already listed from the other side
+      prefPairs.push({ a, b, mutual });
+    }
+  }
+  const prefs = prefPairs.map((p) =>
+    `<span class="pill final" style="margin:0 6px 6px 0">${esc(nameOf(p.a))} ${p.mutual ? "↔" : "→"} ${esc(nameOf(p.b))}
+      <button class="linkbtn small" data-action="del-pref" data-a="${esc(p.a)}" data-b="${esc(p.b)}" title="Remove">×</button></span>`).join("");
   const seps = (state.separations || []).map((p, i) =>
     `<span class="pill draft" style="margin:0 6px 6px 0">${esc(nameOf(p[0]))} ↔ ${esc(nameOf(p[1]))}
       <button class="linkbtn small" data-action="del-sep" data-i="${i}" title="Remove">×</button></span>`).join("");
@@ -236,6 +261,15 @@ function renderRecruiters() {
     </div>
 
     <div class="card">
+      <div class="card-head"><h3>Put together</h3><span class="muted small">These pairs are more likely to share a bump group. A strong preference, not a guarantee.</span></div>
+      <div>${prefs || '<span class="muted small">No pairs yet.</span>'}</div>
+      ${n > 1 ? `<div class="row" style="margin-top:10px">
+        <select id="pref-a">${sepOpts}</select><span>and</span><select id="pref-b">${sepOpts}</select>
+        <button class="btn ghost" data-action="add-pref">Add pair</button></div>` : ""}
+      <p class="muted small" style="margin-top:8px">↔ = both asked for each other (counts double). → = only the first person asked.</p>
+    </div>
+
+    <div class="card">
       <div class="card-head"><h3>Keep apart</h3><span class="muted small">These pairs are never put in the same bump group.</span></div>
       <div>${seps || '<span class="muted small">No pairs yet.</span>'}</div>
       ${n > 1 ? `<div class="row" style="margin-top:10px">
@@ -243,6 +277,89 @@ function renderRecruiters() {
         <button class="btn ghost" data-action="add-sep">Add pair</button></div>` : ""}
     </div>
     ${n ? `<div class="row"><button class="btn" data-action="tab" data-tab="settings">Next: check settings →</button></div>` : ""}`;
+}
+
+// ---------- help tab ----------
+// Plain HTML, so the wording is easy to change. Sections are linked from
+// the list at the top by their id.
+function renderHelp() {
+  const sec = (id, title, body) => `<div class="card" id="help-${id}"><h3>${title}</h3>${body}</div>`;
+  return `<div class="help">
+    <div class="intro">
+      <h2>Help &amp; how it works</h2>
+      <p class="muted">Everything you need to run recruitment scheduling, one round at a time.</p>
+    </div>
+    <div class="card"><div class="toc">
+      <a href="#help-start">Quick start</a><a href="#help-files">Preparing your files</a>
+      <a href="#help-decide">How the schedule is decided</a><a href="#help-settings">Settings explained</a>
+      <a href="#help-during">During recruitment</a><a href="#help-saving">Saving your work</a>
+      <a href="#help-trouble">Troubleshooting</a>
+    </div></div>
+
+    ${sec("start", "Quick start", `<ol>
+      <li><b>Recruiters tab:</b> upload your recruiter list (and, if you have them, upload any bump group pairing preferences).</li>
+      <li><b>Settings tab:</b> check the workload weights per class. In addition, there are shift and break caps. The defaults are a good start.</li>
+      <li><b>Add a round:</b> name it, set the bump group size, floaters(alternates), number of parties, where Day 2 starts, and the number of PNMs per party.</li>
+      <li><b>Upload Recruiter availability</b> for that round. Use <b>Download template</b> to get a sheet with everyone's names already filled in. A "1" indicates availibility and a "0" means unavailible.</li>
+      <li><b>Generate</b>, look it over, mark no-shows after each party, then <b>Finalize</b>. Repeat for the next round.</li>
+    </ol>`)}
+
+    ${sec("files", "Preparing your files", `<p>All uploads are CSV files. In Excel or Google Sheets use <b>File → Save as / Download → CSV</b>. Every upload screen has a <b>Download template</b> link.</p>
+      <table><thead><tr><th>File</th><th>Columns</th><th>Notes</th></tr></thead><tbody>
+        <tr><td>Recruiters</td><td><code>username</code>, <code>name</code>, <code>year</code></td><td>Year must match a year in Settings (e.g. "Sophomore"). Usernames must be unique.</td></tr>
+        <tr><td>Partner requests</td><td><code>username</code>, then any number of requested usernames</td><td>Optional. You can also add pairs on the Recruiters tab.</td></tr>
+        <tr><td>Keep apart</td><td>Usernames on each row (e.g. <code>username1</code>, <code>username2</code>)</td><td>Optional. These people are never put in the same bump group.</td></tr>
+        <tr><td>Availability</td><td><code>username</code>, then one column per party, in order</td><td>1 / yes = available, 0 / no / x = not. Blank counts as available. A <code>name</code> column is fine too. Anyone missing is treated as available.</td></tr>
+      </tbody></table>
+      <p class="muted small">If something in a file can't be read, nothing is changed and you'll see a list of problems with row numbers, matching the row numbers in your spreadsheet.</p>`)}
+
+    ${sec("decide", "How the schedule is decided", `<p>For each round, in this order of importance:</p>
+      <ol>
+        <li><b>Rules that are never broken:</b> availability, keep-apart pairs, round max, minimum break and most parties in a row. (The one exception, if you allow it in Settings: bending a break rule as a last resort to complete a bump group. It's always listed if it happens.)</li>
+        <li><b>Fill every bump group.</b> PNMs per party are rounded up to full groups.</li>
+        <li><b>Fill floater spots.</b></li>
+        <li><b>Fair workload.</b> Each person gets a target based on their year's workload weight and their availability, shown in the workload table.</li>
+        <li><b>Shifts worth getting ready for.</b> One solid block per day rather than scattered parties.</li>
+        <li><b>Bump groups:</b> keep previous partners together, honour put-together pairs, slightly prefer the same year.</li>
+      </ol>
+      <p>Before each round, the scheduler counts what everyone actually worked in finalized rounds (no-shows don't count), so people who worked less earlier can catch up.</p>`)}
+
+    ${sec("settings", "Settings explained", `<dl>
+      <dt>Workload weight</dt><dd>How much each year works compared with the others. 1.0 vs 0.55 means a senior gets about 55% as many parties as a sophomore.</dd>
+      <dt>Round max</dt><dd>Optional hard cap on parties per round for that year. Blank = no cap.</dd>
+      <dt>Catch up across rounds</dt><dd>Give more parties later to people who worked less than their share earlier.</dd>
+      <dt>How strictly to balance workload</dt><dd>Loose fills floater spots more readily; Strict keeps everyone closer to their share.</dd>
+      <dt>Minimum break</dt><dd>If someone sits out in the middle of a day, the break lasts at least this many parties. Overnight always counts as a full break.</dd>
+      <dt>Most parties in a row</dt><dd>Limit on back-to-back parties. Resets each day.</dd>
+      <dt>Make shifts worth getting ready for</dt><dd>Prefer one solid block per day, and a day off over a lone party. Gentle keeps workloads fair; Strong pushes harder for good shifts.</dd>
+      <dt>Shortest worthwhile shift</dt><dd>Shifts shorter than this are marked "short" in the workload table.</dd>
+      <dt>Floaters</dt><dd>Extra recruiters at a party who aren't in a bump group and step in for no-shows. They count as working.</dd>
+    </dl>`)}
+
+    ${sec("during", "During recruitment", `<ul>
+      <li><b>Read the "Heads up" box</b> after generating. If parties are short, the first note says which limit is responsible.</li>
+      <li><b>Try another version</b> gives a different schedule with the same settings. Changing a setting marks a schedule out of date until you regenerate.</li>
+      <li><b>Click a name</b> on the schedule to mark a no-show. Click again to undo.</li>
+      <li><b>Click a name</b> in the workload table to highlight that person on the schedule.</li>
+      <li><b>Finalize</b> once the round is over and no-shows are marked. The next round builds on it. <b>Reopen</b> if you need to fix something; later rounds will need regenerating.</li>
+      <li><b>Download Excel</b> gives every round plus a recruiter summary, ready to share or print.</li>
+    </ul>`)}
+
+    ${sec("saving", "Saving your work", `<ul>
+      <li>Everything saves automatically in <b>this browser on this computer</b>. Nothing is uploaded anywhere.</li>
+      <li><b>Download save file</b> after each finalized round. It's your backup, and how you move to another computer or hand off to next year's chair (<b>Open save file</b>).</li>
+      <li>Clearing your browser's data, or using a private window, will lose anything you haven't saved to a file.</li>
+    </ul>`)}
+
+    ${sec("trouble", "Troubleshooting", `<dl>
+      <dt>"Scheduler failed to load" or it's stuck on "Starting scheduler…"</dt><dd>The first visit downloads the scheduling engine (about 10 MB), so it needs internet. Check your connection and refresh.</dd>
+      <dt>Parties come up short</dt><dd>Read the first note in the Heads up box. The usual fixes: clear or raise Round max, lower floaters, check the bump group size and PNM counts, or collect more availability.</dd>
+      <dt>My upload was rejected</dt><dd>Nothing was changed. Fix the rows listed (the row numbers match your spreadsheet) and upload again.</dd>
+      <dt>Someone dropped out</dt><dd>Remove them on the Recruiters tab and regenerate the current round. If the round is already finalized, reopen it first.</dd>
+      <dt>I changed something and the schedule didn't change</dt><dd>Click <b>Regenerate</b>. Schedules only change when you generate them.</dd>
+      <dt>I lost my work</dt><dd>Use <b>Open save file</b> with your most recent save file.</dd>
+    </dl>`)}
+  </div>`;
 }
 
 // ---------- settings tab ----------
@@ -253,7 +370,7 @@ function renderSettings() {
     <tr>
       <td><input type="text" value="${esc(y.name)}" data-yfield="name" data-i="${i}"></td>
       <td><input type="number" step="0.05" min="0" value="${esc(y.weight)}" data-yfield="weight" data-i="${i}"></td>
-      <td><input type="number" step="1" min="0" value="${y.max ?? ""}" placeholder="none" data-yfield="max" data-i="${i}"></td>
+      <td><input type="number" step="1" min="0" value="${y.round_max ?? ""}" placeholder="none" data-yfield="round_max" data-i="${i}"></td>
       <td><button class="linkbtn danger-text small" data-action="del-year" data-i="${i}">Remove</button></td>
     </tr>`).join("");
   const top = Math.max(...s.years.map((y) => Number(y.weight) || 0), 0.0001);
@@ -270,9 +387,9 @@ function renderSettings() {
     <div class="card">
       <div class="card-head"><h3>Workload by class year</h3></div>
       <p class="muted small"><b>Workload weight</b> is how much each year works compared with the others. The scheduler splits each round's spots in these proportions, adjusted for who's available.
-      <b>Season max</b> is an optional hard limit on parties for the whole season.</p>
+      <b>Round max</b> is an optional hard limit on how many parties someone in that year works in any one round. Leave it blank for no limit.</p>
       <div class="table-wrap" style="max-height:none;margin-top:8px"><table>
-        <thead><tr><th>Year</th><th>Workload weight</th><th>Season max</th><th></th></tr></thead>
+        <thead><tr><th>Year</th><th>Workload weight</th><th>Round max</th><th></th></tr></thead>
         <tbody>${years}</tbody></table></div>
       <div class="row" style="margin-top:10px">
         <button class="btn ghost small" data-action="add-year">+ Add year</button>
@@ -294,13 +411,31 @@ function renderSettings() {
       <div class="card-head"><h3>Breaks</h3></div>
       <div class="row" style="gap:28px;align-items:flex-start">
         <label class="field"><span>Minimum break (parties)</span>${num("min_break")}
-          If someone sits out in the middle of a round, the break lasts at least this many parties. 0 = no rule.</label>
+          If someone sits out in the middle of a day, the break lasts at least this many parties. Overnight always counts. 0 = no rule.</label>
         <label class="field"><span>Most parties in a row</span>${num("max_in_a_row")}
-          Nobody works more than this many back-to-back. 0 = no limit.</label>
+          Nobody works more than this many back-to-back. Resets each day. 0 = no limit.</label>
       </div>
       <label class="check" style="margin-top:12px">${chk("relax_breaks_for_groups")}
         <span><b>Last resort: bend a break rule to complete a bump group.</b> <span class="muted">Only if nobody else is available. Every time it happens it's listed on the round page.</span></span></label>
       <p class="muted small" style="margin-top:8px">Floaters count as working, so they follow these rules too and never cut into someone's break.</p>
+    </div>
+
+    <div class="card">
+      <div class="card-head"><h3>Shifts</h3></div>
+      <p class="muted small">A shift is a run of back-to-back parties someone works on one day (floating counts; floaters get ready too).
+      This is a preference, not a rule: it gives way when it's the only way to staff a party or keep workloads fair.</p>
+      <div class="row" style="gap:28px;align-items:flex-start;margin-top:8px">
+        <label class="field" style="max-width:420px"><span>Make shifts worth getting ready for</span>
+          <select data-field="shift_quality" data-type="str">
+            ${[["off", "Off: don't consider shifts"],
+               ["gentle", "Gentle: prefer solid blocks, but keep workloads fair"],
+               ["strong", "Strong: prefer solid blocks, even if workloads get a bit less even"]]
+               .map(([v, t]) => `<option value="${v}" ${s.shift_quality === v ? "selected" : ""}>${t}</option>`).join("")}
+          </select>
+          Prefers one solid block per day over scattered parties, and a day off over a lone party.</label>
+        <label class="field"><span>Shortest worthwhile shift</span>${num("min_shift", 1)}
+          Parties in a row that feel worth getting ready for. Shorter shifts are marked on the round page.</label>
+      </div>
     </div>
 
     <div class="card">
@@ -326,9 +461,12 @@ function renderRound(i) {
   const lock = final ? "disabled" : "";
   const g = Number(r.group_size) || 1;
   const needed = r.pnm_counts.map((c) => Math.ceil((Number(c) || 0) / g) * g);
+  const days = daysOf(r);
+  const md = multiDay(days);
+  const day2Start = days.findIndex((d) => d > 1); // -1 = everything on one day
 
   const pnmInputs = r.pnm_counts.map((c, p) => `
-    <label class="field"><span>Party ${p + 1}</span>
+    <label class="field ${p && days[p] !== days[p - 1] ? "new-day" : ""}"><span>Party ${p + 1}${md ? ` <span class="muted small">· Day ${days[p]}</span>` : ""}</span>
       <input type="number" min="0" value="${esc(c)}" data-pnm="${p}" ${lock}>
       <span class="muted small">${needed[p]} + ${r.floaters} floater${r.floaters == 1 ? "" : "s"}</span></label>`).join("");
 
@@ -372,9 +510,16 @@ function renderRound(i) {
         <label class="field"><span>Bump group size</span><input type="number" min="1" max="10" value="${esc(r.group_size)}" data-round="group_size" ${lock}></label>
         <label class="field"><span>Floaters per party</span><input type="number" min="0" value="${esc(r.floaters)}" data-round="floaters" ${lock}></label>
         <label class="field"><span>Number of parties</span><input type="number" min="1" max="30" value="${P}" data-round="num_parties" ${lock}></label>
+        <label class="field"><span>Day 2 starts at</span>
+          <select data-round="day2_start" ${lock}>
+            <option value="-1" ${day2Start < 0 ? "selected" : ""}>No Day 2 (one day)</option>
+            ${Array.from({ length: Math.max(0, P - 1) }, (_, k) => k + 1).map((p) =>
+              `<option value="${p}" ${day2Start === p ? "selected" : ""}>Party ${p + 1}</option>`).join("")}
+          </select></label>
       </div>
-      <h3 style="margin-top:16px">PNMs per party</h3>
-      <p class="muted small">Recruiters needed is the PNM count rounded up to full bump groups, plus floaters.</p>
+      <h3 style="margin-top:16px">Parties</h3>
+      <p class="muted small">Enter each party's PNM count. Recruiters needed is the PNM count rounded up to full bump groups, plus floaters.
+      ${md ? 'Break rules start fresh on Day 2: overnight always counts as a full break, and "most parties in a row" resets.' : ""}</p>
       <div class="row" style="gap:12px;margin-top:6px;align-items:flex-start">${pnmInputs}</div>
     </div>
 
@@ -405,7 +550,9 @@ function availabilityGrid(i) {
   const r = state.rounds[i];
   const P = r.pnm_counts.length;
   const final = r.status === "final";
-  const head = Array.from({ length: P }, (_, p) => `<th class="num">P${p + 1}</th>`).join("");
+  const days = daysOf(r);
+  const md = multiDay(days);
+  const head = Array.from({ length: P }, (_, p) => `<th class="num" title="${md ? `Day ${days[p]}` : ""}">${md ? `D${days[p]} ` : ""}P${p + 1}</th>`).join("");
   const rows = state.recruiters.map((rec) => {
     const a = (r.availability || {})[rec.username] || [];
     const cells = Array.from({ length: P }, (_, p) => {
@@ -425,6 +572,7 @@ function renderResult(i) {
   const sm = ui.summaries[i];
   const editable = r.status !== "final";
   const warnings = res.warnings || [];
+  const showDays = multiDay(res.parties.map((p) => p.day || 1));
 
   const board = res.parties.map((party) => {
     const gone = new Set(party.noshows || []);
@@ -435,8 +583,10 @@ function renderResult(i) {
         <span class="slot">${slot}</span>${esc(nameOf(u))}</button>`;
     const groups = party.groups.map((g) => `<div class="group">${g.map((u, k) => person(u, String.fromCharCode(65 + k))).join("")}</div>`).join("");
     const short = party.needed - grouped;
-    return `<div class="party-col">
-      <h4>Party ${party.num}</h4>
+    const pd = party.day || 1;
+    const prevDay = party.num > 1 ? (res.parties[party.num - 2].day || 1) : pd;
+    return `<div class="party-col ${party.num > 1 && pd !== prevDay ? "new-day" : ""}">
+      <h4>Party ${party.num}${showDays ? ` <span class="pill draft">Day ${pd}</span>` : ""}</h4>
       <div class="meta">${party.pnm} PNMs · ${party.groups.length} groups${ps && ps.kept_groups !== null ? ` · ${ps.kept_groups} kept from last party` : ""}</div>
       ${groups}
       ${short > 0 ? `<div class="shortfall">Short ${short} recruiter${short === 1 ? "" : "s"}</div>` : ""}
@@ -456,11 +606,13 @@ function renderResult(i) {
     const kept = sm.parties.filter((p) => p.kept_groups !== null);
     const keptPct = kept.length ? Math.round(100 * kept.reduce((a, p) => a + p.kept_groups, 0) / Math.max(1, kept.reduce((a, p) => a + p.groups, 0))) : null;
     const noshows = sm.parties.reduce((a, p) => a + p.noshows, 0);
+    const shortPeople = ppl.filter((p) => p.short_shifts > 0).length;
     stats = `<div class="stats">
       <div class="stat"><b>${filled}/${need}</b><span>bump group spots filled</span></div>
       <div class="stat"><b>${fl}/${flw}</b><span>floater spots filled</span></div>
       <div class="stat"><b>${over + under}</b><span>people off target (${over} over, ${under} under)</span></div>
       <div class="stat"><b>${keptPct === null ? "–" : keptPct + "%"}</b><span>groups that kept a partner from the previous party</span></div>
+      <div class="stat"><b>${shortPeople}</b><span>people with a short shift</span></div>
       <div class="stat"><b>${noshows}</b><span>no-shows marked</span></div>
     </div>`;
     table = workloadTable(i, sm);
@@ -503,11 +655,12 @@ function workloadTable(i, sm) {
       <td>${esc(p.year)}</td>
       <td class="num">${p.available}</td>
       <td class="num">${p.target}</td>
-      <td class="num"><b>${p.worked}</b></td>
+      <td class="num"><b>${p.worked}</b>${p.round_max != null ? `<span class="muted"> / ${p.round_max}</span>` : ""}</td>
       <td class="num">${p.floated || ""}</td>
-      <td>${patternHtml(p.pattern)}</td>
+      <td>${patternHtml(p.pattern, sm.days)}</td>
+      <td class="num">${p.shifts}${p.short_shifts ? ` <span class="pill generated" title="Shorter than ${esc(state.settings.min_shift)} parties">${p.short_shifts} short</span>` : ""}</td>
       <td class="num">${p.longest_run}</td>
-      <td class="num">${p.season_total}${p.season_max != null ? `<span class="muted"> / ${p.season_max}</span>` : ""}</td>
+      <td class="num">${p.season_total}</td>
       <td class="num">${p.new_partners}</td>
       <td class="small muted" title="${esc(p.partners.join(", "))}">${esc(p.partners.slice(0, 4).join(", "))}${p.partners.length > 4 ? "…" : ""}</td>
     </tr>`).join("");
@@ -518,7 +671,7 @@ function workloadTable(i, sm) {
       <span class="muted small">${ppl.length} shown</span>
     </div>
     <div class="table-wrap"><table>
-      <thead><tr>${th("name", "Name")}${th("year", "Year")}${th("available", "Available", "num")}${th("target", "Target", "num")}${th("worked", "Worked", "num")}${th("floated", "Floater", "num")}<th>Parties</th>${th("longest_run", "Most in a row", "num")}${th("season_total", "Season total", "num")}${th("new_partners", "New partners", "num")}<th>Partners this round</th></tr></thead>
+      <thead><tr>${th("name", "Name")}${th("year", "Year")}${th("available", "Available", "num")}${th("target", "Target", "num")}${th("worked", "Worked", "num")}${th("floated", "Floater", "num")}<th>Parties</th>${th("short_shifts", "Shifts", "num")}${th("longest_run", "Most in a row", "num")}${th("season_total", "Season total", "num")}${th("new_partners", "New partners", "num")}<th>Partners this round</th></tr></thead>
       <tbody>${rows}</tbody></table></div>`;
 }
 
@@ -632,11 +785,14 @@ function addRound() {
   const used = new Set(state.rounds.map((r) => r.name));
   const name = names.find((n) => !used.has(n)) || `Round ${state.rounds.length + 1}`;
   const prev = state.rounds[state.rounds.length - 1];
+  const numParties = prev ? prev.pnm_counts.length : 6;
   state.rounds.push({
     name,
     group_size: prev ? prev.group_size : 2,
     floaters: Number(state.settings.default_floaters ?? 1),
-    pnm_counts: Array(prev ? prev.pnm_counts.length : 6).fill(0),
+    pnm_counts: Array(numParties).fill(0),
+    // rounds usually run over two days: first half Day 1, second half Day 2
+    party_days: Array.from({ length: numParties }, (_, p) => (p < Math.ceil(numParties / 2) ? 1 : 2)),
     availability: {},
     status: "draft",
     seed: 0,
@@ -701,7 +857,9 @@ function template(kind, i) {
   if (kind === "availability") {
     const r = state.rounds[i];
     const P = r.pnm_counts.length;
-    const head = ["username", "name", ...Array.from({ length: P }, (_, p) => `Party ${p + 1}`)];
+    const days = daysOf(r);
+    const md = multiDay(days);
+    const head = ["username", "name", ...Array.from({ length: P }, (_, p) => `Party ${p + 1}${md ? ` (Day ${days[p]})` : ""}`)];
     const rows = state.recruiters.map((rec) => {
       const a = (r.availability || {})[rec.username] || [];
       return [rec.username, rec.name, ...Array.from({ length: P }, (_, p) => (a[p] === undefined ? 1 : Number(a[p])))];
@@ -745,8 +903,28 @@ const ACTIONS = {
     if (state.separations.some((p) => p[0] === pair[0] && p[1] === pair[1])) return toast("That pair is already listed.");
     state.separations.push(pair); markStale(); save(); render();
   },
+  "add-pref": () => {
+    const a = document.getElementById("pref-a").value, b = document.getElementById("pref-b").value;
+    if (a === b) return toast("Pick two different people.");
+    if (state.separations.some((p) => p.includes(a) && p.includes(b))) return toast("Those two are on the Keep apart list. Remove them from it first.");
+    const both = (state.preferences[a] || []).includes(b) && (state.preferences[b] || []).includes(a);
+    if (both) return toast("That pair is already listed.");
+    for (const [x, y] of [[a, b], [b, a]]) {
+      state.preferences[x] = [...new Set([...(state.preferences[x] || []), y])];
+    }
+    markStale(); save(); render();
+  },
+  "del-pref": (el) => {
+    const { a, b } = el.dataset;
+    for (const [x, y] of [[a, b], [b, a]]) {
+      if (!state.preferences[x]) continue;
+      state.preferences[x] = state.preferences[x].filter((v) => v !== y);
+      if (!state.preferences[x].length) delete state.preferences[x];
+    }
+    markStale(); save(); render();
+  },
   "del-sep": (el) => { state.separations.splice(Number(el.dataset.i), 1); markStale(); save(); render(); },
-  "add-year": () => { state.settings.years.push({ name: "New year", weight: 0.5, max: null }); save(); render(); },
+  "add-year": () => { state.settings.years.push({ name: "New year", weight: 0.5, round_max: null }); save(); render(); },
   "del-year": (el) => {
     const y = state.settings.years[Number(el.dataset.i)];
     const n = state.recruiters.filter((r) => r.year === y.name).length;
@@ -847,7 +1025,8 @@ document.addEventListener("change", (e) => {
     } else if (f === "weight") {
       y.weight = Math.max(0, Number(el.value) || 0);
     } else {
-      y.max = el.value === "" ? null : Math.max(0, Math.round(Number(el.value) || 0));
+      y.round_max = el.value === "" ? null : Math.max(0, Math.round(Number(el.value) || 0));
+      delete y.max; // old per-season cap from earlier versions
     }
     markStale(); save(); return render();
   }
@@ -869,7 +1048,11 @@ document.addEventListener("change", (e) => {
   const i = ui.tab.startsWith("round:") ? Number(ui.tab.slice(6)) : null;
   if (i === null) return;
   const r = state.rounds[i];
-  if (el.dataset.pnm !== undefined) {
+  if (el.dataset.round === "day2_start") {
+    // parties before the chosen one are Day 1, it and everything after are Day 2
+    const start = Number(el.value);
+    r.party_days = r.pnm_counts.map((_, p) => (start > 0 && p >= start ? 2 : 1));
+  } else if (el.dataset.pnm !== undefined) {
     r.pnm_counts[Number(el.dataset.pnm)] = Math.max(0, Math.round(Number(el.value) || 0));
   } else if (el.dataset.round === "name") {
     r.name = el.value.trim() || r.name;
@@ -880,8 +1063,11 @@ document.addEventListener("change", (e) => {
     r.floaters = Math.max(0, Math.round(Number(el.value) || 0));
   } else if (el.dataset.round === "num_parties") {
     const P = Math.min(30, Math.max(1, Math.round(Number(el.value) || 1)));
+    const days = daysOf(r);
     r.pnm_counts = r.pnm_counts.slice(0, P);
     while (r.pnm_counts.length < P) r.pnm_counts.push(0);
+    r.party_days = days.slice(0, P);
+    while (r.party_days.length < P) r.party_days.push(r.party_days[r.party_days.length - 1] || 1);
   } else {
     return;
   }
@@ -889,6 +1075,7 @@ document.addEventListener("change", (e) => {
 });
 
 // ------------------------------------------------------------------ start
+document.getElementById("app-version").textContent = VERSION;
 render();
 engine.ready.then(async () => {
   try {

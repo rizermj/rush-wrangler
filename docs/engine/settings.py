@@ -12,12 +12,13 @@ import copy
 DEFAULTS = {
     # Class years. `weight` is how much each year works RELATIVE to the
     # others (1.0 vs 0.55 means a senior is given about 55% as many
-    # parties as a sophomore). `max` is an optional hard cap on parties
-    # for the whole season (None / blank = no cap).
+    # parties as a sophomore). `round_max` is an optional hard cap on how
+    # many parties someone in that year works in any ONE round
+    # (None / blank = no cap).
     "years": [
-        {"name": "Sophomore", "weight": 1.0, "max": 16},
-        {"name": "Junior", "weight": 0.8, "max": 13},
-        {"name": "Senior", "weight": 0.55, "max": 9},
+        {"name": "Sophomore", "weight": 1.0, "round_max": None},
+        {"name": "Junior", "weight": 0.8, "round_max": None},
+        {"name": "Senior", "weight": 0.55, "round_max": None},
     ],
 
     # If someone takes a break in the middle of a round, it must be at
@@ -27,8 +28,17 @@ DEFAULTS = {
     # Most parties anyone works back-to-back (0 = no limit).
     "max_in_a_row": 0,
 
+    # Make each shift worth getting ready for: prefer one solid block of
+    # parties per day over scattered or very short shifts. A preference,
+    # not a rule: "off", "gentle" or "strong".
+    "shift_quality": "gentle",
+
+    # Shortest shift (parties in a row, floating counts) that feels worth
+    # getting ready for. Shorter shifts still happen when needed.
+    "min_shift": 3,
+
     # Floaters per party for a newly added round (can be changed per round).
-    "default_floaters": 1,
+    "default_floaters": 5,
 
     # Let people who worked less in earlier rounds (e.g. they were
     # unavailable) catch up in later rounds.

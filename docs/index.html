@@ -4,14 +4,18 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Recruitment Scheduler</title>
-  <link rel="stylesheet" href="style.css?v=1">
+  <link rel="icon" href="logo.png">
+  <link rel="stylesheet" href="style.css?v=7">
 </head>
 <body>
   <header class="topbar">
     <div class="brand">
-      <span class="logo" aria-hidden="true">◆</span>
+      <!-- Logo: put your image at docs/logo.png and it shows up here.
+           Until then (or if it can't load) the ◆ is shown instead. -->
+      <img class="logo-img" src="logo.png" alt="" onerror="this.remove(); document.querySelector('.logo').hidden = false">
+      <span class="logo" aria-hidden="true" hidden>◆</span>
       <div>
-        <h1>Recruitment Scheduler</h1>
+        <h1>Rush Wrangler</h1>
         <p class="sub">Bump groups, floaters and workload, one round at a time</p>
       </div>
     </div>
@@ -30,10 +34,23 @@
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
+  
   <footer class="foot">
-    Your work saves automatically in this browser. Use <b>Download save file</b> to back it up or move it to another computer.
+    <div class="foot-inner">
+      <div class="foot-left">
+        <b>Rush Wrangler</b><br>
+        Made by Montgomery Rizer<br>
+        <span class="muted">Questions or ideas? Contact: rizermj@gmail.com</span>
+      </div>
+      <div class="foot-right">
+        <b>Your data stays in your browser.</b> Nothing you upload is sent anywhere.<br>
+        Download a save file after each round to back it up.<br>
+        <button class="linkbtn" data-action="tab" data-tab="help">Help &amp; how it works</button>
+        <span class="muted">· Version <span id="app-version"></span></span>
+      </div>
+    </div>
   </footer>
 
-  <script src="app.js?v=1"></script>
+  <script src="app.js?v=7"></script>
 </body>
 </html>

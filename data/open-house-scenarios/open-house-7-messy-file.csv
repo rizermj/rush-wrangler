@@ -1,0 +1,131 @@
+Username,Name,Party 1,Party 2,Party 3,Party 4,Party 5,Party 6,Party 7,Party 8,Party 9,Party 10,Party 11,Party 12,Party 13,Party 14,Party 15,Party 16,Party 17,Party 18,Party 19,Party 20,Party 21,Party 22,Party 23,Party 24,Party 25
+recruiter1,Albert Einstein,,x,1,1,,yes,1,1,yes,1,1,1,1,1,Y,1,Y,,1,1,yes,0,Y,1,1
+recruiter2,Isaac Newton,Y,1,1,1,Y,1,1,1,1,yes,1,1,1,Y,1,1,,1,yes,1,1,1,,yes,1
+recruiter3,Marie Curie,1,Y,yes,,yes,Y,0,1,1,Y,,,Y,1,1,Y,1,1,1,,1,1,1,1,1
+recruiter4,Nikola Tesla,1,1,1,Y,yes,,,1,no,Y,1,Y,,1,yes,1,1,1,0,1,1,yes,,1,yes
+recruiter5,Galileo Galilei,Y,1,yes,1,x,1,1,1,yes,yes,,,1,1,1,1,yes,1,1,0,1,,1,Y,1
+recruiter6,Charles Darwin,1,x,Y,1,Y,1,yes,1,1,yes,1,1,Y,1,0,no,1,1,1,Y,,,yes,1,
+recruiter7,Louis Pasteur,Y,1,,1,,1,,1,0,1,1,,1,1,yes,1,1,1,no,1,,1,1,1,1
+recruiter9,Thomas Edison,1,1,1,1,1,1,,1,,1,1,Y,1,1,1,,1,1,1,1,1,1,yes,1,1
+recruiter10,Leonardo da Vinci,1,,1,,Y,1,1,,,,0,Y,1,yes,yes,1,1,Y,1,1,1,1,1,1,Y
+recruiter11,Johannes Gutenberg,1,1,0,1,Y,1,Y,Y,1,yes,1,,1,1,1,yes,1,,1,1,1,Y,0,0,1
+recruiter12,Ada Lovelace,Y,1,1,Y,1,1,,1,yes,Y,1,1,Y,1,1,1,1,1,Y,,1,Y,Y,1,1
+recruiter13,Alan Turing,Y,1,1,1,yes,1,1,1,1,,1,1,1,yes,yes,no,,1,yes,1,yes,1,1,Y,Y
+recruiter14,Katherine Johnson,Y,,yes,1,1,x,1,Y,1,1,1,1,1,Y,1,yes,1,yes,1,1,1,yes,Y,1,
+recruiter15,Stephen Hawking,yes,1,1,1,1,1,yes,1,1,1,yes,1,Y,1,1,1,no,1,,1,yes,1,1,1,1
+recruiter16,Rosalind Franklin,1,1,1,1,1,1,1,Y,1,1,1,1,,Y,1,Y,,yes,1,Y,0,yes,1,x,1
+recruiter17,Gregor Mendel,1,1,1,Y,yes,Y,1,1,1,Y,,Y,1,1,1,yes,1,,1,yes,1,1,1,1,1
+recruiter18,Archimedes,1,yes,1,1,1,1,1,Y,,0,1,0,1,1,1,1,,1,1,1,1,,yes,Y,1
+recruiter19,Pythagoras,,1,yes,,0,1,,1,,yes,Y,1,yes,,yes,,1,1,Y,1,1,0,yes,1,yes
+recruiter20,Euclid,,,1,1,1,1,1,yes,1,yes,N,1,1,,yes,1,1,yes,1,Y,1,no,x,x,
+recruiter21,Blaise Pascal,yes,,yes,x,yes,1,0,1,1,Y,Y,1,1,1,,1,Y,1,1,1,1,,,1,
+recruiter22,Michael Faraday,Y,,yes,maybe,1,1,1,1,yes,1,1,1,1,1,1,Y,1,,1,,1,1,1,1,Y
+recruiter23,James Watt,1,1,1,1,1,yes,1,1,1,yes,1,,,1,1,yes,1,1,1,,1,yes,1,yes,1
+recruiter24,Dmitri Mendeleev,1,1,1,1,,1,yes,1,1,1,,1,1,,Y,yes,yes,Y,1,1,1,1,1,1,1
+recruiter25,Florence Nightingale,0,,,1,yes,1,1,,1,1,no,Y,1,yes,1,1,Y,Y,yes,1,1,1,no,1,1
+recruiter26,Marco Polo,yes,yes,0,1,1,1,,yes,,,no,yes,1,1,1,1,1,1,1,1,Y,1,Y,1,1
+recruiter27,Ferdinand Magellan,1,Y,Y,Y,Y,1,1,0,1,Y,Y,1,Y,1,1,1,1,Y,1,1,N,Y,1,,1
+recruiter28,Roald Amundsen,1,1,1,1,Y,1,1,yes,,1,1,1,N,1,1,1,1,1,1,x,0,0,Y,,1
+recruiter29,Ernest Shackleton,1,1,,yes,1,yes,,,,Y,1,1,1,Y,1,1,N,1,Y,,1,,Y,1,Y
+recruiter30,Jacques Cousteau,1,,yes,1,x,,x,1,1,yes,1,Y,,,1,1,1,no,yes,1,1,Y,1,1,1
+recruiter31,Amelia Earhart,1,1,1,,1,yes,1,1,1,1,x,1,1,1,yes,1,no,N,1,yes,1,1,Y,1,1
+recruiter32,Neil Armstrong,1,1,Y,1,N,1,1,1,1,1,1,1,Y,,1,N,yes,1,,yes,1,1,1,,Y
+recruiter33,Buzz Aldrin,Y,no,1,Y,Y,1,,1,yes,1,1,1,N,1,yes,yes,1,1,,1,1,1,1,1,Y
+recruiter34,Sacagawea,1,,1,1,,1,Y,Y,yes,Y,1,1,1,x,Y,1,1,,no,1,1,1,1,1,1
+recruiter35,Ibn Battuta,1,yes,yes,Y,1,Y,1,yes,1,Y,,1,,1,yes,1,1,1,1,1,,1,,yes,1
+recruiter36,Zheng He,1,1,Y,1,x,Y,,1,1,,1,1,1,1,,yes,1,Y,yes,1,1,1,1,0,yes
+recruiter37,Edmund Hillary,,Y,x,0,,1,1,x,1,,Y,1,1,1,Y,0,1,1,Y,Y,1,1,1,1,1
+recruiter38,Jacques Cartier,yes,0,0,1,1,1,yes,1,1,1,1,Y,1,1,1,yes,Y,yes,1,1,1,1,Y,,
+recruiter39,Lewis and Clark,,1,1,yes,yes,1,1,1,0,yes,1,1,1,yes,Y,1,Y,yes,1,1,Y,1,,,1
+recruiter40,Christopher Columbus,1,,1,1,1,1,1,Y,1,1,1,1,1,1,,yes,Y,1,1,1,1,1,1,1,1
+recruiter41,Vincent van Gogh,1,yes,Y,1,yes,N,,1,1,1,no,0,1,1,yes,1,yes,1,1,1,0,,1,1,1
+recruiter42,Claude Monet,1,1,Y,1,1,1,no,1,,,yes,1,1,1,1,Y,yes,1,1,no,1,1,,1,1
+recruiter43,Pablo Picasso,1,yes,,1,1,1,,yes,yes,1,,,Y,1,,1,1,1,1,1,Y,1,0,1,1
+recruiter44,Michelangelo,1,,,1,yes,Y,1,1,1,yes,Y,1,x,1,1,,Y,1,Y,1,yes,1,Y,,1
+recruiter45,Raphael,,N,1,Y,1,,,1,yes,1,,Y,Y,1,Y,1,1,1,yes,,1,1,1,1,yes
+recruiter46,Rembrandt,1,1,1,,1,1,1,,1,1,1,yes,yes,1,1,,Y,yes,1,1,1,x,yes,1,
+recruiter47,Frida Kahlo,1,1,1,1,Y,,,yes,,1,yes,1,yes,yes,Y,1,,1,1,Y,1,1,1,1,
+recruiter48,Salvador Dalí,yes,Y,1,1,,,Y,1,1,1,1,Y,1,yes,1,1,1,1,Y,yes,1,,,1,1
+recruiter49,Johannes Vermeer,1,,no,1,0,1,1,1,1,,1,no,1,,1,Y,1,1,1,1,1,Y,yes,yes,
+recruiter50,Georgia O'Keeffe,yes,Y,x,yes,1,yes,1,1,no,1,yes,,1,1,,1,1,yes,,yes,1,1,Y,yes,Y
+recruiter51,Wolfgang Amadeus Mozart,,1,yes,0,1,1,1,no,1,1,1,1,Y,Y,1,1,,,1,1,1,yes,yes,yes,Y
+recruiter52,Ludwig van Beethoven,yes,1,1,,1,yes,1,1,,1,1,1,1,Y,1,1,Y,yes,yes,Y,,Y,N,1,
+recruiter53,Johann Sebastian Bach,,1,Y,1,,1,,1,x,Y,N,1,1,,1,1,1,1,1,1,1,1,1,yes,1
+recruiter54,Pyotr Tchaikovsky,yes,N,yes,1,,,,yes,1,1,1,x,yes,1,,1,1,1,1,1,1,1,1,1,
+recruiter55,Claude Debussy,yes,1,1,1,1,1,1,1,1,1,1,yes,1,Y,1,yes,1,no,0,yes,1,1,yes,Y,
+recruiter56,Frédéric Chopin,yes,1,Y,1,1,Y,1,1,x,1,1,Y,yes,1,1,1,1,1,Y,yes,0,1,1,1,1
+recruiter57,Antonio Vivaldi,1,1,yes,yes,1,yes,Y,N,1,1,,yes,1,,yes,yes,yes,Y,1,1,yes,yes,,1,1
+recruiter58,George Frideric Handel,1,Y,1,1,1,1,Y,1,Y,yes,yes,1,,0,,1,yes,,Y,1,1,0,yes,1,1
+recruiter59,Louis Armstrong,,yes,1,yes,1,1,yes,1,1,1,1,,yes,,yes,yes,no,1,0,yes,1,,Y,yes,yes
+recruiter60,Ella Fitzgerald,1,Y,1,1,1,yes,1,Y,1,x,yes,yes,0,1,Y,1,1,Y,x,1,1,,yes,0,yes
+recruiter61,William Shakespeare,1,yes,yes,1,yes,,Y,,1,1,1,1,1,1,x,yes,1,1,Y,,1,1,1,yes,
+recruiter62,Jane Austen,1,1,1,1,1,,1,1,yes,,1,1,1,1,1,yes,Y,1,Y,1,1,1,Y,1,1
+recruiter63,Charles Dickens,,1,1,,,1,1,1,1,1,yes,,1,1,,1,Y,1,Y,1,Y,Y,yes,no,1
+recruiter64,Mark Twain,1,1,1,1,yes,1,1,,,1,1,1,0,1,1,Y,1,yes,Y,Y,1,1,yes,1,yes
+recruiter65,Emily Dickinson,1,1,1,yes,1,yes,yes,yes,yes,,1,1,no,Y,1,yes,1,yes,,yes,1,,1,0,1
+recruiter66,Edgar Allan Poe,1,x,yes,1,yes,1,1,,,0,1,1,1,no,,1,1,x,1,,Y,1,yes,1,1
+recruiter67,Oscar Wilde,1,1,Y,,yes,Y,1,1,1,Y,1,1,yes,yes,yes,,yes,1,Y,Y,1,1,1,yes,1
+recruiter68,Victor Hugo,1,1,1,1,1,1,1,yes,1,,1,1,,0,1,1,,yes,0,1,yes,1,yes,,1
+recruiter69,Leo Tolstoy,1,1,1,1,0,1,1,1,Y,1,,1,N,1,1,1,1,1,1,1,Y,1,yes,1,yes
+recruiter70,Homer,1,yes,,1,1,1,1,1,1,Y,yes,Y,1,Y,yes,1,1,1,,Y,,1,1,1,1
+recruiter71,Dante Alighieri,,Y,1,1,1,Y,1,,1,,Y,,Y,N,Y,,yes,1,yes,yes,yes,1,1,1,yes
+recruiter72,Geoffrey Chaucer,1,1,1,yes,1,Y,yes,,1,,1,Y,yes,Y,1,1,1,Y,1,no,yes,1,yes,1,Y
+recruiter73,Miguel de Cervantes,1,1,Y,no,1,,1,1,,1,,,1,1,1,,yes,1,1,Y,,1,1,yes,0
+recruiter74,Mary Shelley,1,1,1,,Y,1,1,1,yes,1,1,1,yes,yes,1,,1,yes,1,yes,yes,1,1,Y,1
+recruiter75,Hans Christian Andersen,,1,yes,1,Y,1,1,,0,,Y,1,1,1,,1,Y,1,yes,1,1,Y,1,1,1
+recruiter76,J.R.R. Tolkien,1,yes,,1,Y,1,,1,Y,1,1,1,1,1,,yes,yes,1,yes,yes,Y,1,Y,1,1
+recruiter77,Beatrix Potter,1,,1,0,,,1,1,0,1,yes,,,,1,,1,,,1,Y,Y,1,,N
+recruiter78,Dr. Seuss,x,Y,1,1,1,1,Y,1,,yes,1,1,1,1,1,1,yes,,1,1,1,1,1,1,yes
+recruiter79,Confucius,no,1,N,1,1,1,1,1,1,,Y,1,1,1,1,Y,1,1,1,1,1,,1,,1
+recruiter80,Socrates,,1,1,Y,1,1,yes,,,yes,,Y,yes,1,yes,Y,yes,,1,yes,Y,,1,1,1
+recruiter81,Abraham Lincoln,1,,1,1,1,yes,1,1,1,yes,1,yes,,1,1,,Y,1,Y,1,1,,Y,1,yes
+recruiter82,George Washington,Y,1,1,Y,Y,1,1,yes,1,no,yes,yes,Y,1,,1,0,1,1,,yes,no,1,yes,1
+recruiter83,Benjamin Franklin,Y,1,0,1,1,1,Y,1,1,1,1,1,1,1,,0,1,,1,1,1,,,,yes
+recruiter84,Theodore Roosevelt,1,,yes,,1,1,1,1,1,yes,,,0,1,0,1,1,,1,yes,Y,1,yes,1,no
+recruiter85,Queen Victoria,1,yes,Y,yes,,1,,Y,1,yes,1,1,Y,,yes,1,0,Y,,1,1,,Y,yes,1
+recruiter86,Queen Elizabeth I,1,1,1,Y,yes,1,yes,0,1,1,,Y,yes,1,,1,1,1,1,1,yes,,,N,1
+recruiter87,Martin Luther King Jr.,1,1,1,,1,1,1,,1,Y,1,,1,1,Y,Y,1,,1,1,1,1,Y,1,1
+recruiter88,Nelson Mandela,no,Y,Y,1,1,,,1,Y,1,1,1,yes,1,Y,Y,1,,yes,1,,,,1,
+recruiter89,Mahatma Gandhi,,1,0,1,1,1,Y,yes,,no,Y,,yes,1,,1,,1,1,1,1,yes,1,Y,1
+recruiter90,Harriet Tubman,1,yes,1,0,1,1,1,1,1,1,1,1,Y,yes,Y,1,,1,1,1,1,yes,1,1,1
+recruiter91,Susan B. Anthony,no,1,yes,1,,1,1,1,1,0,Y,N,1,,Y,Y,Y,yes,1,1,1,1,1,,0
+recruiter92,Eleanor Roosevelt,yes,1,1,Y,yes,,Y,Y,Y,1,0,1,Y,yes,Y,,1,0,1,1,1,1,1,yes,
+recruiter93,Frederick Douglass,1,1,1,1,1,1,yes,,1,N,1,Y,1,1,1,1,1,Y,,1,1,1,1,Y,
+recruiter94,Joan of Arc,1,1,yes,1,1,,1,1,0,,1,1,1,yes,,yes,1,1,1,1,1,1,1,Y,Y
+recruiter95,Cleopatra,0,1,1,,1,1,1,1,1,yes,1,1,1,,1,0,1,1,yes,x,0,1,1,1,
+recruiter96,Julius Caesar,1,1,Y,1,1,1,1,yes,1,yes,,1,1,Y,1,Y,yes,1,,1,,1,1,yes,yes
+recruiter97,Alexander the Great,yes,1,1,N,yes,1,,,1,1,,1,,,1,yes,1,1,yes,Y,yes,0,1,1,Y
+recruiter98,Marcus Aurelius,1,1,1,1,,1,yes,1,1,1,,1,1,,1,1,,no,1,0,yes,,1,1,1
+recruiter99,Charlemagne,1,1,1,Y,1,1,Y,Y,N,1,1,yes,Y,Y,1,1,0,1,0,1,,0,1,1,1
+recruiter100,Babe Ruth,1,N,,yes,,N,Y,,Y,1,1,yes,0,yes,1,yes,1,1,1,1,1,,,yes,
+recruiter101,Jackie Robinson,1,1,,1,yes,1,1,1,1,1,1,,1,1,1,1,,0,,yes,1,1,Y,yes,0
+recruiter102,Jesse Owens,1,1,0,1,Y,1,1,1,0,yes,1,1,1,x,1,1,yes,1,Y,yes,0,1,1,,yes
+recruiter103,Muhammad Ali,1,1,,1,1,Y,,1,1,yes,1,1,Y,1,1,1,1,yes,0,1,Y,1,Y,0,Y
+recruiter104,Pelé,,yes,1,1,1,1,yes,1,1,1,,1,,1,1,,1,,Y,,1,yes,1,1,yes
+recruiter105,Michael Jordan,Y,1,1,1,yes,1,Y,Y,Y,,1,1,1,1,yes,1,,1,1,Y,1,yes,1,yes,1
+recruiter106,Serena Williams,yes,,yes,1,1,,Y,1,yes,1,Y,yes,1,yes,Y,1,yes,1,Y,no,,,Y,yes,1
+recruiter107,Wilma Rudolph,x,0,no,1,Y,1,1,,1,Y,N,Y,1,Y,1,1,1,1,1,1,1,,,yes,1
+recruiter108,Walt Disney,1,1,yes,Y,1,,1,1,1,1,x,1,1,N,,1,,1,Y,1,Y,1,1,1,
+recruiter109,Charlie Chaplin,1,,1,1,1,1,1,1,,0,1,1,Y,yes,Y,Y,1,no,1,1,Y,x,yes,1,
+recruiter110,Audrey Hepburn,1,1,Y,Y,1,Y,1,1,yes,1,1,0,1,,1,yes,1,1,x,1,,1,,1,1
+recruiter111,Marilyn Monroe,yes,1,1,1,Y,,yes,,x,1,1,1,,yes,1,1,0,1,Y,Y,yes,yes,1,1,Y
+recruiter112,Lucille Ball,1,1,1,1,yes,yes,1,,,1,,1,1,Y,1,1,1,1,1,1,1,1,1,yes,yes
+recruiter113,Fred Astaire,,yes,1,1,1,Y,1,Y,1,1,N,1,1,1,1,1,0,1,Y,,1,1,Y,1,1
+recruiter114,Bruce Lee,1,1,,,,no,Y,1,1,1,1,,1,1,Y,yes,1,1,1,1,1,1,1,1,1
+recruiter115,Anne Frank,1,1,1,yes,Y,1,1,1,0,1,1,1,yes,1,N,Y,,,,,1,Y,1,,1
+recruiter116,Helen Keller,0,Y,yes,yes,1,yes,yes,1,1,1,1,1,no,1,1,Y,1,N,1,0,1,1,1,Y,
+recruiter117,Louis Braille,1,1,1,1,1,yes,,1,1,yes,1,1,1,1,1,,1,,Y,,1,1,0,,
+recruiter118,Clara Barton,Y,1,Y,1,yes,yes,1,1,,Y,yes,yes,1,yes,Y,1,yes,yes,yes,,1,1,,1,1
+recruiter119,Jane Goodall,Y,yes,no,1,1,0,1,yes,no,1,1,,1,yes,1,Y,,1,1,1,yes,no,1,1,1
+recruiter120,Rachel Carson,1,1,Y,1,1,1,Y,1,1,1,1,Y,yes,Y,1,Y,yes,1,,1,1,1,Y,Y,
+recruiter121,John Muir,yes,1,1,1,,,Y,0,1,1,1,1,1,1,1,1,0,1,1,yes,1,Y,x,1,1
+recruiter122,George Washington Carver,yes,1,1,1,1,Y,,1,,,Y,,Y,1,1,yes,1,1,yes,1,1,1,1,,
+recruiter123,Orville Wright,1,0,yes,1,1,1,1,Y,1,1,,1,1,N,1,1,1,Y,1,yes,1,1,yes,yes,1
+recruiter124,Wilbur Wright,Y,1,Y,x,1,1,yes,yes,1,1,1,1,1,Y,yes,Y,1,1,yes,x,1,1,1,,1
+recruiter125,Rosa Parks,yes,1,Y,yes,1,1,1,,1,1,1,1,Y,1,1,Y,1,1,1,1,,1,1,1,Y
+recruiter126,Mother Teresa,1,,N,1,yes,1,1,1,1,1,yes,1,1,1,Y,1,yes,,0,yes,1,yes,,1,1
+recruiter127,Florence Griffith Joyner,Y,yes,1,Y,1,N,yes,1,0,1,yes,1,,,1,1,1,,1,yes,1,1,,,1
+recruiter128,Hedy Lamarr,1,1,1,,yes,yes,1,1,1,Y,1,1,Y,Y,1,yes,1,yes,1,N,1,yes,1,Y,1
+recruiter129,Guglielmo Marconi,1,1,yes,Y,,1,1,1,1,1,1,1,1,N,1,0,0,1,1,yes,no,1,yes,1,yes
+recruiter130,Carl Linnaeus,Y,1,1,1,1,Y,1,1,1,1,yes,1,1,1,1,1,1,1,1,1,yes,yes,1,,Y
+recruiter999,Not On The List,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1

@@ -18,12 +18,24 @@ def parse(kind, text, extra=None):
 state["recruiters"] = parse("recruiters", read("recruiters.csv"))
 state["preferences"] = parse("preferences", read("preferences.csv"))
 state["separations"] = parse("separations", read("separations.csv"))
-for name, g, counts, f in [("Philanthropy", 2, [14,13,12,11,10,9], "avail_phil.csv"),
-                           ("Sisterhood", 3, [10,9,9,8,7], "avail_sis.csv")]:
+for name, g, counts, days, f in [("Philanthropy", 2, [14,13,12,11,10,9], [1,1,1,2,2,2], "avail_phil.csv"),
+                                 ("Sisterhood", 3, [10,9,9,8,7], [1,1,1,2,2], "avail_sis.csv")]:
     state["rounds"].append({"name": name, "group_size": g, "floaters": 1, "pnm_counts": counts,
+                            "party_days": days,
                             "availability": parse("availability", read(f), {"num_parties": len(counts)}),
                             "status": "draft"})
 S = state["settings"]
+
+# Day rules: overnight is a full break, and "in a row" resets each day.
+days = [1, 1, 1, 2, 2, 2]
+assert pattern_ok({2, 4}, 3, 0, days)          # last of day 1, 2nd of day 2: fine
+assert not pattern_ok({2, 4}, 3, 0)            # same thing in a one-day round: break too short
+assert not pattern_ok({0, 2}, 3, 0, days)      # 1-party break within day 1: too short
+assert pattern_ok({0, 1, 2, 3, 4}, 3, 3, days) # 3 in a row, then 2 more the next day
+assert not pattern_ok({0, 1, 2, 3}, 3, 3)      # 4 in a row in a one-day round
+from attendance import max_feasible
+assert max_feasible([1]*6, 3, 3, days) == 6 and max_feasible([1]*6, 3, 3) == 3
+print("day rules: ok")
 problems = 0
 for i, rnd in enumerate(state["rounds"]):
     t = time.time()
@@ -43,7 +55,7 @@ for i, rnd in enumerate(state["rounds"]):
             on.setdefault(u, set()).add(p)
         print(f"  party {p+1}: need {party['needed']}, grouped {sum(map(len, party['groups']))}, groups {[len(x) for x in party['groups']]}, floaters {party['floaters']}")
     for u, s in on.items():
-        if not pattern_ok(s, S["min_break"], S["max_in_a_row"]): print("  BREAK RULE", u, sorted(s)); problems += 1
+        if not pattern_ok(s, S["min_break"], S["max_in_a_row"], rnd["party_days"]): print("  BREAK RULE", u, sorted(s)); problems += 1
     sm = r["summary"]
     for p in sm["parties"]: print("  ", p)
     for p in sorted(sm["people"], key=lambda x: x["year"]):

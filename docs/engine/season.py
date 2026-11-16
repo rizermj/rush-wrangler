@@ -30,7 +30,7 @@ import random
 import time
 
 from settings import merged, year_lookup, FAIRNESS_STRENGTH
-from attendance import AttendancePlanner, compute_targets, max_feasible
+from attendance import AttendancePlanner, compute_targets, max_feasible, SHIFT_STRENGTH
 from grouping import GroupBuilder
 
 
@@ -62,6 +62,23 @@ def _cap(value):
         return None
 
 
+def _shifts(code, days):
+    """Runs of back-to-back parties someone worked on the same day, as
+    (day, length) pairs. 'GGF.G' all on day 1 -> [(1, 3), (1, 1)]."""
+    shifts, length = [], 0
+    for p, x in enumerate(code):
+        working = x in "GF"
+        new_day = p > 0 and days[p] != days[p - 1]
+        if length and (not working or new_day):
+            shifts.append((days[p - 1], length))
+            length = 0
+        if working:
+            length += 1
+    if length:
+        shifts.append((days[-1], length))
+    return shifts
+
+
 class Season:
     def __init__(self, state):
         self.state = state
@@ -70,11 +87,12 @@ class Season:
         self.recruiters = [r for r in state.get("recruiters", [])]
         self.names = {r["username"]: r["name"] for r in self.recruiters}
         self.year = {r["username"]: r["year"] for r in self.recruiters}
-        self.weight, self.season_max = {}, {}
+        self.weight, self.round_max = {}, {}
         for r in self.recruiters:
-            y = years.get(str(r["year"]).lower(), {"weight": 1.0, "max": None})
+            y = years.get(str(r["year"]).lower(), {"weight": 1.0, "round_max": None})
             self.weight[r["username"]] = max(0.0, float(y.get("weight") or 0))
-            self.season_max[r["username"]] = _cap(y.get("max"))
+            # (older save files had a per-season "max"; it's deliberately ignored)
+            self.round_max[r["username"]] = _cap(y.get("round_max"))
         self.prefs = {u: set(v) for u, v in (state.get("preferences") or {}).items()}
         self.seps = set()
         for pair in state.get("separations") or []:
@@ -127,6 +145,21 @@ class Season:
             avail[u] = [bool(int(x)) for x in flags]
         return rnd, g, pnms, needed, floaters, avail
 
+    @staticmethod
+    def party_days(rnd, P):
+        """Day number for each party (1, 1, 1, 2, 2, ...). Missing = all
+        Day 1. Days can't go backwards, so any slip is evened out."""
+        raw = list(rnd.get("party_days") or [])
+        days, last = [], 1
+        for p in range(P):
+            try:
+                d = int(raw[p]) if p < len(raw) else last
+            except (TypeError, ValueError):
+                d = last
+            last = max(last, d, 1)
+            days.append(last)
+        return days
+
     def generate(self, idx, seed=0):
         rounds = self.state["rounds"]
         for i in range(idx):
@@ -137,6 +170,7 @@ class Season:
         s = self.settings
         rnd, g, pnms, needed, floaters, avail = self.round_setup(idx)
         P = len(pnms)
+        days = self.party_days(rnd, P)
         users = self.users
         worked, floated, history = self.replay(idx)
 
@@ -145,11 +179,12 @@ class Season:
         round_cap = {}
         min_break = int(s.get("min_break") or 0)
         max_run = int(s.get("max_in_a_row") or 0)
+        free_cap = {}  # most each person could work, from availability + break rules only
         for u in users:
-            cap = max_feasible(avail[u], min_break, max_run)
-            m = self.season_max[u]
+            cap = free_cap[u] = max_feasible(avail[u], min_break, max_run, days)
+            m = self.round_max[u]
             if m is not None:
-                cap = min(cap, max(0, m - worked[u]))
+                cap = min(cap, max(0, m))
             round_cap[u] = cap
         if s.get("catch_up", True):
             lo = {u: worked[u] for u in users}
@@ -173,6 +208,9 @@ class Season:
                 max_run=max_run,
                 fairness=FAIRNESS_STRENGTH.get(s.get("fairness"), 1.0),
                 rng=random.Random(rng.random()),
+                day_of=days,
+                shift_weight=SHIFT_STRENGTH.get(s.get("shift_quality"), 0.0),
+                min_shift=int(s.get("min_shift") or 1),
             )
             cand.run()
             pen = cand.total_penalty()
@@ -180,9 +218,12 @@ class Season:
                 planner, best_pen = cand, pen
             if attempt >= 2 and time.time() - started > 2.0:
                 break
-        label = lambda p: f"{rnd.get('name', 'Round')} party {p + 1}"
+        multi_day = len(set(days)) > 1
+        label = lambda p: (f"{rnd.get('name', 'Round')} party {p + 1}"
+                           + (f" (Day {days[p]})" if multi_day else ""))
         planner.top_up(g, bool(s.get("relax_breaks_for_groups", True)), self.names, label)
-        warnings = list(planner.warnings)
+        warnings = self._capacity_warnings(rnd, needed, floaters, free_cap, round_cap)
+        warnings += planner.warnings
 
         # ---- floaters + bump groups, party by party ----
         builder = GroupBuilder(lambda a, b: self.pair_score(a, b, history, avail), self.forbidden)
@@ -215,8 +256,8 @@ class Season:
             short = needed[p] - len(grouped)
             if short > 0:
                 warnings.append(
-                    f"{label(p)}: short {short} recruiter(s) for {pnms[p]} PNMs -- not enough "
-                    f"available people within the rules."
+                    f"{label(p)}: short {short} recruiter(s) for {pnms[p]} PNMs "
+                    f"(see the first note above for why)."
                 )
             if needed[p] and len(grouped) % g:
                 warnings.append(f"{label(p)}: some bump groups have {g + 1} people because the count "
@@ -225,7 +266,7 @@ class Season:
                 warnings.append(f"{label(p)}: only {len(chosen_floaters)} of {floaters[p]} floater(s) "
                                 f"could be scheduled.")
             parties.append({
-                "num": p + 1, "pnm": pnms[p], "needed": needed[p],
+                "num": p + 1, "day": days[p], "pnm": pnms[p], "needed": needed[p],
                 "groups": groups, "floaters": chosen_floaters, "noshows": [],
             })
 
@@ -233,6 +274,42 @@ class Season:
             warnings.append(w)
         return {"parties": parties, "targets": {u: round(targets[u], 2) for u in users},
                 "warnings": warnings, "seed": seed}
+
+    def _capacity_warnings(self, rnd, needed, floaters, free_cap, round_cap):
+        """If the round can't be fully staffed, say which limit is to blame,
+        in numbers, before any per-party warnings."""
+        need_groups = sum(needed)
+        need_all = need_groups + sum(floaters)
+        can_free = sum(free_cap.values())
+        can_now = sum(round_cap.values())
+        if can_now >= need_all:
+            return []
+        name = rnd.get("name", "This round")
+        msgs = []
+        if can_now < need_groups and can_free >= need_groups:
+            capped = [u for u in self.users if round_cap[u] < free_cap[u]]
+            msgs.append(
+                f"{name} needs {need_groups} bump group spots ({need_all} with floaters), but the Round max "
+                f"limits in Settings leave room for only {can_now}. {len(capped)} people are held back by "
+                f"their round max. Without the caps, availability and break rules would allow {can_free}. "
+                f"Raise or clear the Round max values in Settings and regenerate."
+            )
+        elif can_now < need_groups:
+            msgs.append(
+                f"{name} needs {need_groups} bump group spots ({need_all} with floaters), but even if everyone "
+                f"worked every party they're available for (within the break rules), there's room for only "
+                f"{can_free}. Check the PNM counts and bump group size, collect more availability, or relax "
+                f"the break rules in Settings."
+                + (f" The Round max limits cut that to {can_now}." if can_now < can_free else "")
+            )
+        else:
+            msgs.append(
+                f"{name}: every bump group can be staffed, but there's only room for {can_now - need_groups} of "
+                f"the {sum(floaters)} floater spots"
+                + (" because of the Round max limits in Settings." if can_now < can_free else
+                   " given availability and break rules.")
+            )
+        return msgs
 
     def pair_score(self, a, b, history, avail):
         if self.forbidden(a, b):
@@ -272,10 +349,12 @@ class Season:
         result = rnd.get("result")
         if not result:
             return None
-        _, g, pnms, needed, floaters, avail = self.round_setup(idx)
+        rnd_, g, pnms, needed, floaters, avail = self.round_setup(idx)
+        days = self.party_days(rnd_, len(result["parties"]))
         worked_before, _, history_before = self.replay(idx)
         P = len(result["parties"])
         targets = result.get("targets", {})
+        min_shift = max(1, int(self.settings.get("min_shift") or 1))
 
         code = {u: ["." if avail[u][p] else "x" for p in range(P)] for u in self.users}
         partners = {u: set() for u in self.users}
@@ -301,7 +380,7 @@ class Season:
                               for i in range(len(grp)) for j in range(i + 1, len(grp))))
             grouped = sum(len(grp) for grp in party["groups"])
             party_rows.append({
-                "num": party["num"], "pnm": party["pnm"], "needed": party["needed"],
+                "num": party["num"], "day": days[p], "pnm": party["pnm"], "needed": party["needed"],
                 "grouped": grouped, "groups": len(party["groups"]),
                 "floaters": len(party.get("floaters") or []),
                 "floaters_wanted": floaters[p] if p < len(floaters) else 0,
@@ -317,11 +396,15 @@ class Season:
             c = code[u]
             worked = sum(1 for x in c if x in "GF")
             run = best = 0
-            for x in c:
+            for p, x in enumerate(c):
+                if p and days[p] != days[p - 1]:
+                    run = 0  # in-a-row count starts over each day
                 run = run + 1 if x in "GF" else 0
                 best = max(best, run)
             t = targets.get(u, 0.0)
             diff = worked - t
+            shifts = _shifts(c, days)
+            short = sum(1 for day, length in shifts if length < min(min_shift, days.count(day)))
             people.append({
                 "username": u, "name": r["name"], "year": r["year"],
                 "available": sum(avail[u]),
@@ -331,11 +414,15 @@ class Season:
                 "noshows": c.count("N"),
                 "pattern": "".join(c),
                 "longest_run": best,
+                "shifts": len(shifts),
+                "short_shifts": short,
+                "shift_days": len({days[p] for p, x in enumerate(c) if x in "GF"}),
                 "season_before": worked_before.get(u, 0),
                 "season_total": worked_before.get(u, 0) + worked,
-                "season_max": self.season_max.get(u),
+                "round_max": self.round_max.get(u),
                 "flag": "over" if diff >= 1 else ("under" if diff <= -1 else ""),
                 "partners": sorted(self.names.get(v, v) for v in partners.get(u, ())),
                 "new_partners": sum(1 for v in partners.get(u, ()) if history_before.get(u, v) == 0),
             })
-        return {"parties": party_rows, "people": people, "warnings": result.get("warnings", [])}
+        return {"parties": party_rows, "people": people, "days": days,
+                "warnings": result.get("warnings", [])}
