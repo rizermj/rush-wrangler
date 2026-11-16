@@ -1,0 +1,10 @@
+// Tells Cloudflare how to publish this site.
+// "name" must match the project name shown in your Cloudflare dashboard.
+// The site is just the files in the docs/ folder (no server code).
+{
+  "name": "rush-wrangler-recruitment",
+  "compatibility_date": "2026-11-01",
+  "assets": {
+    "directory": "./docs"
+  }
+}
