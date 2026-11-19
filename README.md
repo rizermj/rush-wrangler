@@ -19,7 +19,7 @@ browser, so no server is needed. GitHub Pages hosts it for free.
   - Allowing for recruiters of different classes to be scheduled with different priority
   - Optimizing for recruiters to maintain their groups between rounds
   - Allowing for the Recruitment chair to pair specific recruiters in groups, as well as separate specific recruiters
-  - Always balancing the relative workload so each recruiter works a fair amount
+  - Always balancing the relative workloads so each recruiter works a fair amount
 
 ## What's in this folder
 
