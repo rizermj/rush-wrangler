@@ -1,9 +1,12 @@
-# Recruitment Scheduler
+# Rush Wrangler: Recruitment Scheduler
 
 A website for scheduling recruiters into bump groups, one round at a time.
 The person running recruitment uploads CSVs, generates a round, marks no-shows,
 finalizes it, and then moves on to the next round. Everything runs in the
 browser, so no server is needed. GitHub Pages hosts it for free.
+
+## The Problem
+
 
 ## What's in this folder
 
