@@ -15,7 +15,7 @@ browser, so no server is needed. GitHub Pages hosts it for free.
 
   Rush Wrangler turns that all-night job into minutes. Once the day's PNM numbers arrive, the recruitment chair enters them, uploads recruiter availability, and generates a complete schedule (who works each party, in which bump group, and who works as an alternate), so the chapter can know its plan the same night. 
 
-  Rush Wrangler in addition allows for the recruitment chair to make decisions that help them optimize for their specific chapter. 
+  Rush Wrangler in addition allows for the recruitment chair to customize their recruitment schedules to match their chapter-specific needs. 
 
 ## What's in this folder
 
@@ -44,20 +44,7 @@ python tests/run_sample.py data
 
 This prints each round and checks every rule (availability, separations, breaks). It ends with `problems: 0` when everything holds. `python tests/big.py` checks speed with a 150-person chapter.
 
-**When you publish a change,** bump `VERSION` at the top of `docs/app.js` (`"1"` → `"2"`). This makes people's browsers fetch the new engine files instead of using cached ones.
 
-## Putting it online (one-time setup)
-
-You don't need to learn git commands for this. GitHub Desktop does it with buttons.
-
-1. Make a free account at [github.com](https://github.com).
-2. Install [GitHub Desktop](https://desktop.github.com) and sign in.
-3. In GitHub Desktop, choose **File → Add local repository**. Pick this folder (`recruit-scheduler-app`). When it says the folder isn't a repository yet, click **create a repository**.
-4. Click **Publish repository**. Untick "Keep this code private" if you want it public. Pages on private repos needs a paid plan.
-5. On github.com, open the repository and go to **Settings → Pages**. Under "Build and deployment", set **Source** to *Deploy from a branch*, set **Branch** to `main`, and choose the **/docs** folder. Click **Save**.
-6. After a minute or two, the page shows your site's address, something like `https://YOUR-NAME.github.io/recruit-scheduler-app/`. Share that link.
-
-**Updating the site later:** make your changes, open GitHub Desktop, write a short summary, then click **Commit to main** and **Push origin**. The site updates within a couple of minutes.
 
 ## Privacy note
 
