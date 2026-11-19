@@ -7,6 +7,10 @@ browser, so no server is needed. GitHub Pages hosts it for free.
 
 ## The Problem
 
+Every January at the University of Michigan over 1400 underclassmen decide to participate in Panhellenic Recruitment, otherwise known as "Sorority Rush".  While the Panhellenic Association has its own systems for distributing potential new members (PNMs) across chapters, each sorority is left to manage its own side of recruitment.
+
+Therefore, sororities must their schedule their chapters for each day of recruitment in preparation for waves of PNMs arriving to meet their organization. This task quickly devolves into a giant spreadsheet puzzle: dozens of parties, a hundred-plus members with different class and work schedules, bump groups that need the right number of people, and partners who should (or shouldn't) be paired together. 
+Done by hand, this would take a whole committee an entire night, and the result was prone to errors and couldn't be optimized for anyone's ease. On top of that, chapters often receive their PNM numbers for a day only the night before, so an entire chapter would go to sleep not knowing how intense the next day of recruitment would be.
 
 ## What's in this folder
 
