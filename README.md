@@ -15,7 +15,11 @@ browser, so no server is needed. GitHub Pages hosts it for free.
 
   Rush Wrangler turns that all-night job into minutes. Once the day's PNM numbers arrive, the recruitment chair enters them, uploads recruiter availability, and generates a complete schedule (who works each party, in which bump group, and who works as an alternate), so the chapter can know its plan the same night. 
 
-  Rush Wrangler in addition allows for the recruitment chair to customize their recruitment schedules to match their chapter-specific needs. 
+  Rush Wrangler in addition allows for the recruitment chair to customize their recruitment schedules to match their chapter-specific needs. This includes
+  - Allowing for recruiters of different classes to be scheduled with different priority
+  - Optimizing for recruiters to maintain their groups between rounds
+  - Allowing for the Recruitment chair to pair specific recruiters in groups, as well as separate specific recruiters
+  - Always balancing the relative workload so each recruiter works a fair amount
 
 ## What's in this folder
 
