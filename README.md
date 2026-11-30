@@ -13,6 +13,8 @@ browser, so no server is needed. GitHub Pages hosts it for free.
 
   Done by hand, this would take a whole committee an entire night, and the result was prone to errors and couldn't be optimized for anyone's ease. On top of that, chapters often receive their PNM numbers for a day only the night before, so an entire chapter would go to sleep not knowing how intense the next day of recruitment would be.
 
+  ## The Solution
+
   Rush Wrangler turns that all-night job into minutes. Once the day's PNM numbers arrive, the recruitment chair enters them, uploads recruiter availability, and generates a complete schedule (who works each party, in which bump group, and who works as an alternate), so the chapter can know its plan the same night. 
 
   Rush Wrangler in addition allows for the recruitment chair to customize their recruitment schedules to match their chapter-specific needs. This includes
