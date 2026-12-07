@@ -57,6 +57,11 @@ DEFAULTS = {
     "keep_partners": 3.0,      # reuse previous bump group partners
     "honor_requests": 3.0,     # recruiter asked to be with this person
     "same_year": 0.5,          # same class year
+
+    # Bump group positions (A, B, C...): switch someone's position after
+    # they've held it for this many parties, so nobody is always "A".
+    # 0 = keep people in the same position (easier to read across).
+    "rotate_positions": 2,
 }
 
 FAIRNESS_STRENGTH = {"low": 0.3, "normal": 1.0, "high": 3.0}

@@ -7,7 +7,7 @@
  * uploads, and keeping `state` (which is also the save file) up to date.
  */
 
-const VERSION = "7";
+const VERSION = "8";
 const STORE_KEY = "recruit-scheduler-state-v1";
 const TAB_KEY = "recruit-scheduler-tab-v1";
 
@@ -320,7 +320,7 @@ function renderHelp() {
         <li><b>Fill floater spots.</b></li>
         <li><b>Fair workload.</b> Each person gets a target based on their year's workload weight and their availability, shown in the workload table.</li>
         <li><b>Shifts worth getting ready for.</b> One solid block per day rather than scattered parties.</li>
-        <li><b>Bump groups:</b> keep previous partners together, honour put-together pairs, slightly prefer the same year.</li>
+        <li><b>Bump groups:</b> keep previous partners together, honour put-together pairs, slightly prefer the same year. Positions within a group (A, B, C…) rotate every few parties so nobody is always in the same spot.</li>
       </ol>
       <p>Before each round, the scheduler counts what everyone actually worked in finalized rounds (no-shows don't count), so people who worked less earlier can catch up.</p>`)}
 
@@ -333,6 +333,7 @@ function renderHelp() {
       <dt>Most parties in a row</dt><dd>Limit on back-to-back parties. Resets each day.</dd>
       <dt>Make shifts worth getting ready for</dt><dd>Prefer one solid block per day, and a day off over a lone party. Gentle keeps workloads fair; Strong pushes harder for good shifts.</dd>
       <dt>Shortest worthwhile shift</dt><dd>Shifts shorter than this are marked "short" in the workload table.</dd>
+      <dt>Switch bump group position every</dt><dd>How many parties someone keeps the same letter (A, B, C…) before moving to a different one. Over the season, everyone gets a fair mix of positions. 0 keeps people in the same position.</dd>
       <dt>Floaters</dt><dd>Extra recruiters at a party who aren't in a bump group and step in for no-shows. They count as working.</dd>
     </dl>`)}
 
@@ -446,6 +447,8 @@ function renderSettings() {
         <label class="field"><span>Keep partners together</span>${num("keep_partners", 0, 0.5)}How much to reuse previous bump group partners.</label>
         <label class="field"><span>Honor partner requests</span>${num("honor_requests", 0, 0.5)}</label>
         <label class="field"><span>Prefer same year</span>${num("same_year", 0, 0.5)}</label>
+        <label class="field"><span>Switch bump group position every</span>${num("rotate_positions")}
+          Parties before someone moves to a different letter (A, B, C…). 0 = keep the same position.</label>
       </div>
     </div>
     <div class="row"><button class="btn ghost" data-action="reset-settings">Reset settings to defaults</button>
@@ -660,6 +663,7 @@ function workloadTable(i, sm) {
       <td>${patternHtml(p.pattern, sm.days)}</td>
       <td class="num">${p.shifts}${p.short_shifts ? ` <span class="pill generated" title="Shorter than ${esc(state.settings.min_shift)} parties">${p.short_shifts} short</span>` : ""}</td>
       <td class="num">${p.longest_run}</td>
+      <td class="small">${Object.entries(p.positions || {}).map(([k, v]) => `${esc(k)}${v > 1 ? `×${v}` : ""}`).join(" ")}</td>
       <td class="num">${p.season_total}</td>
       <td class="num">${p.new_partners}</td>
       <td class="small muted" title="${esc(p.partners.join(", "))}">${esc(p.partners.slice(0, 4).join(", "))}${p.partners.length > 4 ? "…" : ""}</td>
@@ -671,7 +675,7 @@ function workloadTable(i, sm) {
       <span class="muted small">${ppl.length} shown</span>
     </div>
     <div class="table-wrap"><table>
-      <thead><tr>${th("name", "Name")}${th("year", "Year")}${th("available", "Available", "num")}${th("target", "Target", "num")}${th("worked", "Worked", "num")}${th("floated", "Floater", "num")}<th>Parties</th>${th("short_shifts", "Shifts", "num")}${th("longest_run", "Most in a row", "num")}${th("season_total", "Season total", "num")}${th("new_partners", "New partners", "num")}<th>Partners this round</th></tr></thead>
+      <thead><tr>${th("name", "Name")}${th("year", "Year")}${th("available", "Available", "num")}${th("target", "Target", "num")}${th("worked", "Worked", "num")}${th("floated", "Floater", "num")}<th>Parties</th>${th("short_shifts", "Shifts", "num")}${th("longest_run", "Most in a row", "num")}<th title="Bump group positions held this round">Positions</th>${th("season_total", "Season total", "num")}${th("new_partners", "New partners", "num")}<th>Partners this round</th></tr></thead>
       <tbody>${rows}</tbody></table></div>`;
 }
 

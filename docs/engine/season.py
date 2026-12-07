@@ -25,6 +25,7 @@ whom. So marking a no-show and finalizing automatically feeds the next
 round.
 """
 
+import itertools
 import math
 import random
 import time
@@ -77,6 +78,48 @@ def _shifts(code, days):
     if length:
         shifts.append((days[-1], length))
     return shifts
+
+
+class PositionTracker:
+    """Remembers each person's bump group positions (0 = A, 1 = B, ...):
+    how often they've had each one, their current one, and how many
+    parties in a row they've held it."""
+
+    def __init__(self):
+        self.counts, self.last, self.streak = {}, {}, {}
+
+    def record(self, groups, skip=()):
+        for grp in groups:
+            for k, u in enumerate(grp):
+                if u in skip:  # no-show: didn't actually hold the position
+                    continue
+                c = self.counts.setdefault(u, {})
+                c[k] = c.get(k, 0) + 1
+                self.streak[u] = self.streak.get(u, 0) + 1 if self.last.get(u) == k else 1
+                self.last[u] = k
+
+    def cost(self, u, k, every):
+        """Lower = better fit for putting u in position k."""
+        cost = 0.5 * self.counts.get(u, {}).get(k, 0)   # spread positions out over time
+        if self.last.get(u) == k:
+            # hold a position for `every` parties, then it's time to move
+            cost += -2.0 if self.streak.get(u, 0) < every else 20.0
+        return cost
+
+    def arrange(self, grp, every):
+        """Order one group's members so that order = positions A, B, C..."""
+        if len(grp) <= 1:
+            return list(grp)
+        if len(grp) <= 6:  # small groups: try every order (6! = 720)
+            return list(min(itertools.permutations(grp),
+                            key=lambda order: sum(self.cost(u, k, every) for k, u in enumerate(order))))
+        # big groups: fill positions one at a time with the best remaining person
+        left, out = list(grp), []
+        for k in range(len(grp)):
+            u = min(left, key=lambda v: self.cost(v, k, every))
+            out.append(u)
+            left.remove(u)
+        return out
 
 
 class Season:
@@ -228,6 +271,8 @@ class Season:
         # ---- floaters + bump groups, party by party ----
         builder = GroupBuilder(lambda a, b: self.pair_score(a, b, history, avail), self.forbidden)
         round_floats = {u: 0 for u in users}
+        rotate_every = max(0, int(s.get("rotate_positions") or 0))
+        positions = self.replay_positions(idx)
         parties = []
         prev_order = {}
         for p in range(P):
@@ -250,6 +295,9 @@ class Season:
             grouped = [u for u in attending if u not in chosen_floaters]
             groups = builder.build(grouped, g, rng)
             groups = self._order_like_previous(groups, prev_order)
+            if rotate_every:
+                groups = [positions.arrange(grp, rotate_every) for grp in groups]
+            positions.record(groups)
             prev_order = {u: (gi, mi) for gi, grp in enumerate(groups) for mi, u in enumerate(grp)}
             history.add_groups(groups)
 
@@ -332,6 +380,16 @@ class Season:
             score += req
         return score
 
+    def replay_positions(self, upto):
+        """Bump group positions people held in finalized rounds before `upto`."""
+        tracker = PositionTracker()
+        for rnd in self.state["rounds"][:upto]:
+            if rnd.get("status") != "final" or not rnd.get("result"):
+                continue
+            for party in rnd["result"]["parties"]:
+                tracker.record(party["groups"], skip=set(party.get("noshows") or []))
+        return tracker
+
     @staticmethod
     def _order_like_previous(groups, prev):
         """Keep groups in roughly the same rows as the previous party so the
@@ -357,6 +415,7 @@ class Season:
         min_shift = max(1, int(self.settings.get("min_shift") or 1))
 
         code = {u: ["." if avail[u][p] else "x" for p in range(P)] for u in self.users}
+        pos_counts = {}  # u -> {"A": 2, "B": 1}
         partners = {u: set() for u in self.users}
         party_rows = []
         prev_pairs = set()
@@ -364,9 +423,13 @@ class Season:
             gone = set(party.get("noshows") or [])
             pairs_here = set()
             for grp in party["groups"]:
-                for u in grp:
+                for k, u in enumerate(grp):
                     if u in code:
                         code[u][p] = "N" if u in gone else "G"
+                        if u not in gone:
+                            pos = pos_counts.setdefault(u, {})
+                            letter = chr(65 + k) if k < 26 else str(k)
+                            pos[letter] = pos.get(letter, 0) + 1
                 for i in range(len(grp)):
                     for j in range(i + 1, len(grp)):
                         pairs_here.add(PairHistory.key(grp[i], grp[j]))
@@ -422,6 +485,7 @@ class Season:
                 "round_max": self.round_max.get(u),
                 "flag": "over" if diff >= 1 else ("under" if diff <= -1 else ""),
                 "partners": sorted(self.names.get(v, v) for v in partners.get(u, ())),
+                "positions": dict(sorted(pos_counts.get(u, {}).items())),
                 "new_partners": sum(1 for v in partners.get(u, ()) if history_before.get(u, v) == 0),
             })
         return {"parties": party_rows, "people": people, "days": days,

@@ -104,7 +104,7 @@ def _summary(wb, state, season):
     headers = ["Name", "Year"]
     for _, r in rounds:
         headers += [f"{r.get('name')} worked", f"{r.get('name')} target", f"{r.get('name')} pattern"]
-    headers += ["Season total", "Times floated", "No-shows", "Short shifts", "Bump group partners"]
+    headers += ["Season total", "Times floated", "No-shows", "Short shifts", "Positions", "Bump group partners"]
     for c, text in enumerate(headers, start=1):
         cell = ws.cell(row=1, column=c, value=text)
         cell.font, cell.fill, cell.alignment = BOLD, HEADER_FILL, CENTER
@@ -117,6 +117,7 @@ def _summary(wb, state, season):
         u = r["username"]
         vals = [r["name"], r["year"]]
         total = floats = noshows = short = 0
+        positions = {}
         partners = set()
         for sm in summaries:
             p = next(x for x in sm["people"] if x["username"] == u)
@@ -125,8 +126,11 @@ def _summary(wb, state, season):
             floats += p["floated"]
             noshows += p["noshows"]
             short += p.get("short_shifts", 0)
+            for letter, n in (p.get("positions") or {}).items():
+                positions[letter] = positions.get(letter, 0) + n
             partners.update(p["partners"])
-        vals += [total, floats, noshows, short, ", ".join(sorted(partners))]
+        pos_text = " ".join(f"{k}{v}" for k, v in sorted(positions.items()))
+        vals += [total, floats, noshows, short, pos_text, ", ".join(sorted(partners))]
         for c, v in enumerate(vals, start=1):
             cell = ws.cell(row=row, column=c, value=v)
             cell.font = BODY
